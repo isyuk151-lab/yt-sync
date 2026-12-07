@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>YT Sync Party — 친구와 함께 보는 유튜브 플리</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Google Identity Services (YouTube 계정 OAuth 로그인) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <!-- 상단 네비게이션 바 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo">
+        <span class="logo-icon">▶</span>
+        <span class="logo-text">YT Sync Party</span>
+      </div>
+      <div id="roomBadge" class="room-badge hidden">
+        <span class="status-dot" id="connectionDot"></span>
+        <span id="roomCodeDisplay">방 코드: ----</span>
+        <button id="copyRoomLinkBtn" class="btn-icon-sm" title="초대 링크 복사">링크 복사</button>
+        <button id="leaveRoomBtn" class="btn-icon-sm danger" title="방 나가기">나가기</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div id="userProfileBox" class="user-profile hidden">
+        <img id="userAvatar" src="" alt="프로필" class="avatar" />
+        <span id="userName">사용자</span>
+        <button id="logoutBtn" class="btn btn-ghost btn-sm">로그아웃</button>
+      </div>
+      <button id="googleLoginBtn" class="btn btn-youtube">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+        YouTube 로그인
+      </button>
+      <button id="openSettingsBtn" class="btn btn-ghost" title="API / 로그인 설정">⚙ 설정</button>
+    </div>
+  </header>
+
+  <!-- 로비 화면 (방 만들기 / 참여하기) -->
+  <main id="lobbyView" class="lobby-container">
+    <div class="lobby-card">
+      <h1>친구와 함께 유튜브 플리 듣기</h1>
+      <p class="lobby-subtitle">
+        한 사람이 재생을 누르면 방에 있는 모든 사람의 화면에서 같은 영상이 동시에 켜집니다.
+      </p>
+
+      <div class="form-group">
+        <label for="nicknameInput">내 닉네임</label>
+        <input id="nicknameInput" type="text" placeholder="예: 민수 (YouTube 로그인 시 채널명 자동 입력)" maxlength="20" />
+      </div>
+
+      <div class="lobby-actions">
+        <div class="action-box">
+          <h3>새 방 만들기</h3>
+          <p>방장이 되어 친구들을 초대하고 공유 플레이리스트를 만드세요.</p>
+          <button id="createRoomBtn" class="btn btn-primary btn-full">방 만들기</button>
+        </div>
+
+        <div class="divider-vertical">또는</div>
+
+        <div class="action-box">
+          <h3>친구 방 들어가기</h3>
+          <p>친구에게 받은 방 코드를 입력하세요.</p>
+          <div class="join-row">
+            <input id="joinCodeInput" type="text" placeholder="방 코드 (예: ABC123)" maxlength="12" />
+            <button id="joinRoomBtn" class="btn btn-secondary">입장</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lobby-note">
+        <strong>안내:</strong> 브라우저의 자동재생 정책 때문에 방에 입장할 때 버튼을 클릭하면 오디오 동기화가 활성화됩니다.
+        YouTube 계정 연동을 원하시면 우측 상단 <strong>⚙ 설정</strong>에서 Google Client ID를 등록하세요. (등록 없이도 링크만으로 바로 사용 가능!)
+      </div>
+    </div>
+  </main>
+
+  <!-- 메인 파티 화면 -->
+  <main id="partyView" class="party-layout hidden">
+    <!-- 왼쪽: 유튜브 플레이어 & 컨트롤 & 접속자 -->
+    <section class="player-section">
+      <div class="player-wrapper">
+        <div id="ytPlayer"></div>
+        <!-- 아직 재생 중인 영상이 없을 때 -->
+        <div id="playerPlaceholder" class="player-placeholder">
+          <div class="placeholder-icon">🎵</div>
+          <p>오른쪽 플레이리스트에서 영상을 추가하고 <strong>재생</strong>을 눌러보세요!</p>
+          <p class="sub">누군가 재생을 누르면 모든 친구의 화면에 영상이 동시에 켜집니다.</p>
+        </div>
+        <!-- 자동재생 음소거 안내 배너 -->
+        <button id="unmuteBanner" class="unmute-banner hidden">
+          🔇 브라우저 자동재생 제한으로 음소거 재생 중입니다 — 클릭해서 소리 켜기
+        </button>
+      </div>
+
+      <!-- 현재 재생 바 -->
+      <div class="now-playing-bar">
+        <div class="now-playing-info">
+          <span class="badge-live" id="syncStatusBadge">대기 중</span>
+          <h2 id="nowPlayingTitle">재생 중인 영상이 없습니다</h2>
+          <p id="nowPlayingMeta" class="now-playing-meta">플레이리스트에서 곡을 선택해 주세요</p>
+        </div>
+        <div class="player-controls">
+          <button id="prevTrackBtn" class="btn btn-ghost" title="이전 곡">⏮ 이전</button>
+          <button id="playPauseBtn" class="btn btn-primary" title="모두 재생/일시정지">▶ 재생</button>
+          <button id="nextTrackBtn" class="btn btn-ghost" title="다음 곡">⏭ 다음</button>
+          <button id="resyncBtn" class="btn btn-ghost" title="방장과 시간 다시 맞추기">🔄 싱크 맞추기</button>
+        </div>
+      </div>
+
+      <!-- 접속 중인 친구 목록 & 활동 로그 -->
+      <div class="bottom-panels">
+        <div class="panel members-panel">
+          <div class="panel-header">
+            <h3>함께 듣는 친구 (<span id="memberCount">1</span>)</h3>
+          </div>
+          <ul id="membersList" class="members-list"></ul>
+        </div>
+
+        <div class="panel log-panel">
+          <div class="panel-header">
+            <h3>실시간 활동</h3>
+          </div>
+          <ul id="activityLog" class="activity-log"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 오른쪽: 공유 플레이리스트 관리 -->
+    <aside class="playlist-section">
+      <div class="playlist-header">
+        <div class="playlist-tabs-row">
+          <select id="playlistSelect" class="playlist-select" aria-label="플레이리스트 선택"></select>
+          <button id="newPlaylistBtn" class="btn btn-sm btn-secondary" title="새 플레이리스트 만들기">+ 새 플리</button>
+        </div>
+        <div class="playlist-sub-actions">
+          <button id="importYtPlaylistBtn" class="btn btn-xs btn-ghost" title="내 유튜브 계정에서 플리 가져오기">📥 내 유튜브 플리 가져오기</button>
+          <button id="exportYtPlaylistBtn" class="btn btn-xs btn-ghost" title="현재 플리를 내 유튜브 계정에 저장">📤 내 유튜브에 저장</button>
+          <button id="deletePlaylistBtn" class="btn btn-xs btn-ghost danger" title="현재 플리 삭제">🗑 플리 삭제</button>
+        </div>
+      </div>
+
+      <!-- 영상 추가 영역 -->
+      <div class="add-track-box">
+        <div class="add-tabs">
+          <button class="add-tab active" data-tab="url">유튜브 링크로 추가</button>
+          <button class="add-tab" data-tab="search">유튜브 검색</button>
+        </div>
+
+        <div id="tabUrl" class="add-tab-content">
+          <div class="input-row">
+            <input id="videoUrlInput" type="text" placeholder="유튜브 영상 또는 플리 URL 붙여넣기..." />
+            <button id="addVideoUrlBtn" class="btn btn-primary btn-sm">추가</button>
+          </div>
+        </div>
+
+        <div id="tabSearch" class="add-tab-content hidden">
+          <div class="input-row">
+            <input id="ytSearchInput" type="text" placeholder="노래 제목이나 가수 검색..." />
+            <button id="ytSearchBtn" class="btn btn-primary btn-sm">검색</button>
+          </div>
+          <ul id="searchResultsList" class="search-results hidden"></ul>
+        </div>
+      </div>
+
+      <!-- 플레이리스트 곡 목록 -->
+      <div class="track-list-header">
+        <span id="trackCountLabel">0곡</span>
+        <span class="hint">클릭하면 모든 친구에게 즉시 재생됩니다</span>
+      </div>
+      <ul id="trackList" class="track-list"></ul>
+    </aside>
+  </main>
+
+  <!-- 설정 모달 (Google OAuth Client ID 입력) -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>YouTube 계정 연동 설정</h2>
+        <button class="modal-close" data-close="settingsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">
+          자기 유튜브 계정으로 로그인하고 내 플레이리스트를 불러오거나 저장하려면 Google Cloud의 <strong>OAuth 2.0 클라이언트 ID</strong>가 필요합니다.
+        </p>
+        <div class="form-group">
+          <label for="clientIdInput">Google OAuth Client ID</label>
+          <input id="clientIdInput" type="text" placeholder="123456789-xxxx.apps.googleusercontent.com" />
+        </div>
+        <div class="form-group">
+          <label for="apiKeyInput">YouTube Data API Key (선택 사항 — 비로그인 검색용)</label>
+          <input id="apiKeyInput" type="text" placeholder="AIzaSy..." />
+        </div>
+        <details class="setup-guide">
+          <summary>Google OAuth Client ID 발급 방법 (1분 요약)</summary>
+          <ol>
+            <li><a href="https://console.cloud.google.com/" target="_blank" rel="noopener">Google Cloud Console</a>에서 새 프로젝트를 만듭니다.</li>
+            <li><strong>API 및 서비스 &gt; 라이브러리</strong>에서 <strong>YouTube Data API v3</strong>를 검색해 사용 설정합니다.</li>
+            <li><strong>OAuth 동의 화면</strong>을 외부(External)로 설정하고, 테스트 사용자에 본인과 친구 이메일을 추가합니다.</li>
+            <li><strong>사용자 인증 정보 &gt; OAuth 클라이언트 ID 만들기</strong>에서 유형을 <strong>웹 애플리케이션</strong>으로 선택합니다.</li>
+            <li>승인된 자바스크립트 원본에 현재 사이트 주소(예: <code>http://localhost:5500</code> 또는 배포한 URL)를 추가합니다.</li>
+            <li>발급된 클라이언트 ID를 위 입력칸에 붙여넣고 저장하세요!</li>
+          </ol>
+        </details>
+      </div>
+      <div class="modal-footer">
+        <button id="saveSettingsBtn" class="btn btn-primary">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 내 유튜브 플리 가져오기 모달 -->
+  <div id="importModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>내 유튜브 플레이리스트 가져오기</h2>
+        <button class="modal-close" data-close="importModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="myYtPlaylistsContainer" class="yt-playlist-grid">
+          <p class="muted">불러오는 중...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- 앱 스크립트 -->
+  <script src="config.js?v=2"></script>
+  <script src="js/youtube-api.js?v=2"></script>
+  <script src="js/sync-engine.js?v=2"></script>
+  <script src="js/player-sync.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
+</body>
+</html>

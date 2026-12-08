@@ -1,211 +1,26 @@
-// YouTube OAuth 2.0 (Google Identity Services) & YouTube Data API v3 연동 모듈
+// 로그인 없이 동작하는 YouTube 유틸리티, 재생목록 추출, 검색, 차트 및 저장소 모듈
 window.YouTubeAPI = (() => {
-  const YT_BASE = 'https://www.googleapis.com/youtube/v3';
-  const SCOPE = 'https://www.googleapis.com/auth/youtube';
+  const PIPED_INSTANCES = [
+    'https://pipedapi.kavin.rocks',
+    'https://pipedapi.tokhmi.xyz',
+    'https://api.piped.private.coffee',
+    'https://pipedapi.in.projectsegfau.lt',
+  ];
 
-  let accessToken = null;
-  let tokenClient = null;
-  let currentUser = null; // { name, avatar, channelId }
+  const INVIDIOUS_INSTANCES = [
+    'https://inv.nadeko.net',
+    'https://invidious.nerdvpn.de',
+    'https://yewtu.be',
+  ];
 
-  function getConfig() {
-    const savedClientId = localStorage.getItem('yt_party_client_id') || '';
-    const savedApiKey = localStorage.getItem('yt_party_api_key') || '';
-    const fallback = window.APP_CONFIG || {};
-    return {
-      clientId: (savedClientId || fallback.GOOGLE_CLIENT_ID || '').trim(),
-      apiKey: (savedApiKey || fallback.YOUTUBE_API_KEY || '').trim(),
-    };
-  }
-
-  function saveConfig(clientId, apiKey) {
-    localStorage.setItem('yt_party_client_id', (clientId || '').trim());
-    localStorage.setItem('yt_party_api_key', (apiKey || '').trim());
-    tokenClient = null; // 다음 로그인 시 새 Client ID로 초기화
-  }
-
-  function isLoggedIn() {
-    return Boolean(accessToken && currentUser);
-  }
-
-  function getUser() {
-    return currentUser;
-  }
-
-  function login() {
-    return new Promise((resolve, reject) => {
-      const { clientId } = getConfig();
-      if (!clientId) {
-        reject(new Error('NO_CLIENT_ID'));
-        return;
-      }
-      if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
-        reject(new Error('Google 로그인 스크립트가 아직 로드되지 않았습니다. 잠시 후 다시 시도해주세요.'));
-        return;
-      }
-
-      tokenClient = window.google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: SCOPE,
-        callback: async (resp) => {
-          if (resp.error) {
-            reject(new Error(resp.error_description || resp.error));
-            return;
-          }
-          accessToken = resp.access_token;
-          try {
-            currentUser = await fetchMyChannel();
-            resolve(currentUser);
-          } catch (err) {
-            reject(err);
-          }
-        },
-      });
-
-      tokenClient.requestAccessToken({ prompt: 'consent' });
-    });
-  }
-
-  function logout() {
-    if (accessToken && window.google?.accounts?.oauth2) {
-      window.google.accounts.oauth2.revoke(accessToken, () => {});
-    }
-    accessToken = null;
-    currentUser = null;
-  }
-
-  async function apiFetch(path, options = {}, useApiKeyFallback = false) {
-    const headers = { ...(options.headers || {}) };
-    let url = `${YT_BASE}${path}`;
-
-    if (accessToken) {
-      headers['Authorization'] = `Bearer ${accessToken}`;
-    } else if (useApiKeyFallback) {
-      const { apiKey } = getConfig();
-      if (!apiKey) {
-        throw new Error('YouTube 로그인 또는 API Key가 필요합니다.');
-      }
-      url += (url.includes('?') ? '&' : '?') + `key=${encodeURIComponent(apiKey)}`;
-    } else {
-      throw new Error('먼저 YouTube 계정으로 로그인해주세요.');
-    }
-
-    const res = await fetch(url, { ...options, headers });
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      const msg = errBody?.error?.message || `YouTube API 오류 (${res.status})`;
-      throw new Error(msg);
-    }
-    return res.json();
-  }
-
-  async function fetchMyChannel() {
-    const data = await apiFetch('/channels?part=snippet&mine=true');
-    const ch = data.items?.[0];
-    if (!ch) {
-      return { name: 'YouTube 사용자', avatar: '', channelId: '' };
-    }
-    return {
-      name: ch.snippet.title,
-      avatar: ch.snippet.thumbnails?.default?.url || '',
-      channelId: ch.id,
-    };
-  }
-
-  async function fetchMyPlaylists() {
-    const data = await apiFetch('/playlists?part=snippet,contentDetails&mine=true&maxResults=50');
-    return (data.items || []).map((item) => ({
-      id: item.id,
-      title: item.snippet.title,
-      itemCount: item.contentDetails?.itemCount || 0,
-      thumbnail: item.snippet.thumbnails?.medium?.url || item.snippet.thumbnails?.default?.url || '',
-    }));
-  }
-
-  async function fetchPlaylistItems(playlistId, allowApiKey = false) {
-    const data = await apiFetch(
-      `/playlistItems?part=snippet&playlistId=${encodeURIComponent(playlistId)}&maxResults=50`,
-      {},
-      allowApiKey
-    );
-    return (data.items || [])
-      .filter((item) => item.snippet?.resourceId?.videoId)
-      .map((item) => {
-        const videoId = item.snippet.resourceId.videoId;
-        return {
-          videoId,
-          title: item.snippet.title,
-          thumbnail:
-            item.snippet.thumbnails?.medium?.url ||
-            item.snippet.thumbnails?.default?.url ||
-            `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
-          channelTitle: item.snippet.videoOwnerChannelTitle || '',
-        };
-      });
-  }
-
-  async function exportPlaylistToYouTube(title, tracks) {
-    const created = await apiFetch('/playlists?part=snippet,status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        snippet: {
-          title,
-          description: 'YT Sync Party에서 친구들과 함께 만든 플레이리스트',
-        },
-        status: { privacyStatus: 'private' },
-      }),
-    });
-
-    const ytPlaylistId = created.id;
-    let addedCount = 0;
-
-    for (const track of tracks) {
-      try {
-        await apiFetch('/playlistItems?part=snippet', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            snippet: {
-              playlistId: ytPlaylistId,
-              resourceId: {
-                kind: 'youtube#video',
-                videoId: track.videoId,
-              },
-            },
-          }),
-        });
-        addedCount++;
-      } catch (e) {
-        console.warn('곡 추가 실패:', track.title, e);
-      }
-    }
-
-    return { ytPlaylistId, addedCount };
-  }
-
-  async function searchVideos(query) {
-    const data = await apiFetch(
-      `/search?part=snippet&type=video&q=${encodeURIComponent(query)}&maxResults=10`,
-      {},
-      true
-    );
-    return (data.items || []).map((item) => ({
-      videoId: item.id.videoId,
-      title: item.snippet.title,
-      channelTitle: item.snippet.channelTitle,
-      thumbnail:
-        item.snippet.thumbnails?.medium?.url ||
-        item.snippet.thumbnails?.default?.url ||
-        `https://i.ytimg.com/vi/${item.id.videoId}/mqdefault.jpg`,
-    }));
-  }
+  let extractorPlayer = null;
+  let extractorReady = false;
 
   // URL에서 videoId 또는 playlistId 추출
   function parseYouTubeUrl(input) {
     const raw = (input || '').trim();
     if (!raw) return null;
 
-    // 순수 11자리 videoId 입력 시
     if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) {
       return { type: 'video', videoId: raw };
     }
@@ -225,6 +40,10 @@ window.YouTubeAPI = (() => {
         videoId = url.pathname.split('/embed/')[1]?.split('/')[0];
       }
 
+      // list= 파라미터가 있고 playlist 페이지이거나 재생목록 의도일 때
+      if (listId && (!videoId || url.pathname.includes('/playlist'))) {
+        return { type: 'playlist', listId };
+      }
       if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
         return { type: 'video', videoId, listId: listId || null };
       }
@@ -237,7 +56,7 @@ window.YouTubeAPI = (() => {
     return null;
   }
 
-  // API 키나 로그인 없이도 영상 제목/썸네일을 가져오는 oEmbed 조회
+  // 공식 YouTube oEmbed로 영상 제목/썸네일 조회 (CORS 허용, 로그인 불필요)
   async function fetchVideoMetadata(videoId) {
     const fallback = {
       videoId,
@@ -264,18 +83,294 @@ window.YouTubeAPI = (() => {
     }
   }
 
+  // 숨김 YT.Player를 이용해 API 키 없이 공개/일부공개 유튜브 재생목록 곡 목록 추출
+  function extractPlaylistIds(listId) {
+    return new Promise((resolve, reject) => {
+      if (!window.YT || !window.YT.Player) {
+        reject(new Error('YouTube 플레이어가 아직 준비되지 않았습니다. 잠시 후 다시 시도해주세요.'));
+        return;
+      }
+
+      let settled = false;
+      const timeout = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          reject(new Error('재생목록을 불러오는 데 시간이 초과되었습니다. 비공개 재생목록이 아닌지 확인해주세요.'));
+        }
+      }, 12000);
+
+      function runCue() {
+        extractorPlayer.cuePlaylist({ list: listId, listType: 'playlist' });
+      }
+
+      if (extractorPlayer && extractorReady) {
+        // 기존 인스턴스 재사용 시 이벤트 핸들러 갱신
+        currentExtractorResolve = (ids) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            resolve(ids);
+          }
+        };
+        currentExtractorReject = (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            reject(err);
+          }
+        };
+        runCue();
+        return;
+      }
+
+      currentExtractorResolve = (ids) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          resolve(ids);
+        }
+      };
+      currentExtractorReject = (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          reject(err);
+        }
+      };
+
+      const originParam =
+        window.location.origin && window.location.origin.startsWith('http')
+          ? window.location.origin
+          : undefined;
+
+      extractorPlayer = new window.YT.Player('ytPlaylistExtractor', {
+        width: '1',
+        height: '1',
+        playerVars: originParam ? { origin: originParam } : {},
+        events: {
+          onReady: (e) => {
+            extractorReady = true;
+            const iframe = e.target?.getIframe?.();
+            if (iframe) {
+              iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+            }
+            runCue();
+          },
+          onStateChange: (e) => {
+            if (e.data === window.YT.PlayerState.CUED) {
+              const ids = extractorPlayer.getPlaylist() || [];
+              if (ids.length > 0) {
+                currentExtractorResolve?.(ids);
+              } else {
+                currentExtractorReject?.(new Error('재생목록이 비어 있거나 가져올 수 없습니다.'));
+              }
+            }
+          },
+          onError: () => {
+            currentExtractorReject?.(new Error('유효하지 않거나 비공개로 설정된 재생목록입니다.'));
+          },
+        },
+      });
+    });
+  }
+
+  let currentExtractorResolve = null;
+  let currentExtractorReject = null;
+
+  async function fetchPlaylistTracks(listId) {
+    const ids = await extractPlaylistIds(listId);
+    const limited = ids.slice(0, 50); // 빠른 로딩을 위해 최대 50곡
+    const tracks = [];
+    const batchSize = 8;
+
+    for (let i = 0; i < limited.length; i += batchSize) {
+      const chunk = limited.slice(i, i + batchSize);
+      const metas = await Promise.all(chunk.map((id) => fetchVideoMetadata(id)));
+      tracks.push(...metas);
+    }
+    return tracks;
+  }
+
+  async function fetchWithTimeout(url, ms = 4500) {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), ms);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(id);
+    }
+  }
+
+  // 로그인 없는 유튜브 검색 (Piped / Invidious 공개 API 다중 폴백)
+  async function searchVideos(query) {
+    for (const base of PIPED_INSTANCES) {
+      try {
+        const data = await fetchWithTimeout(
+          `${base}/search?q=${encodeURIComponent(query)}&filter=videos`,
+          4000
+        );
+        const items = (data.items || [])
+          .filter((it) => it.url && it.url.includes('v='))
+          .slice(0, 10)
+          .map((it) => {
+            const videoId = it.url.split('v=')[1]?.split('&')[0];
+            return {
+              videoId,
+              title: it.title || '제목 없음',
+              channelTitle: it.uploaderName || '',
+              thumbnail: it.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+            };
+          });
+        if (items.length > 0) return items;
+      } catch {
+        // 다음 인스턴스 시도
+      }
+    }
+
+    for (const base of INVIDIOUS_INSTANCES) {
+      try {
+        const data = await fetchWithTimeout(
+          `${base}/api/v1/search?q=${encodeURIComponent(query)}&type=video`,
+          4000
+        );
+        const items = (Array.isArray(data) ? data : [])
+          .filter((it) => it.videoId)
+          .slice(0, 10)
+          .map((it) => ({
+            videoId: it.videoId,
+            title: it.title || '제목 없음',
+            channelTitle: it.author || '',
+            thumbnail: `https://i.ytimg.com/vi/${it.videoId}/mqdefault.jpg`,
+          }));
+        if (items.length > 0) return items;
+      } catch {
+        // 다음 인스턴스 시도
+      }
+    }
+
+    throw new Error('SEARCH_UNAVAILABLE');
+  }
+
+  // Apple/iTunes 공식 RSS 차트 (CORS 허용, 실시간 인기 랭킹)
+  async function fetchTopChart(region = 'kr') {
+    const res = await fetch(`https://itunes.apple.com/${region}/rss/topsongs/limit=50/json`);
+    if (!res.ok) throw new Error('차트 데이터를 불러오지 못했습니다.');
+    const data = await res.json();
+    const entries = data?.feed?.entry || [];
+
+    return entries.map((entry, idx) => {
+      const title = entry['im:name']?.label || '';
+      const artist = entry['im:artist']?.label || '';
+      const images = entry['im:image'] || [];
+      const thumbnail = images[images.length - 1]?.label || '';
+      return {
+        rank: idx + 1,
+        title,
+        artist,
+        thumbnail,
+      };
+    });
+  }
+
   return {
-    getConfig,
-    saveConfig,
-    isLoggedIn,
-    getUser,
-    login,
-    logout,
-    fetchMyPlaylists,
-    fetchPlaylistItems,
-    exportPlaylistToYouTube,
-    searchVideos,
     parseYouTubeUrl,
     fetchVideoMetadata,
+    fetchPlaylistTracks,
+    searchVideos,
+    fetchTopChart,
+  };
+})();
+
+// 저장된 플레이리스트 관리 (로컬 저장소 + 선택적 Firebase 클라우드 서버 동기화)
+window.SavedPlaylistsStore = (() => {
+  const STORAGE_KEY = 'yt_party_saved_playlists';
+  const DB_URL_KEY = 'yt_party_firebase_url';
+
+  function getFirebaseUrl() {
+    const saved = localStorage.getItem(DB_URL_KEY) || '';
+    const fallback = window.APP_CONFIG?.FIREBASE_DB_URL || '';
+    return (saved || fallback).trim().replace(/\/+$/, '');
+  }
+
+  function setFirebaseUrl(url) {
+    localStorage.setItem(DB_URL_KEY, (url || '').trim().replace(/\/+$/, ''));
+  }
+
+  function getLocalAll() {
+    try {
+      return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    } catch {
+      return [];
+    }
+  }
+
+  function setLocalAll(list) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  }
+
+  async function listAll() {
+    const fbUrl = getFirebaseUrl();
+    if (fbUrl) {
+      try {
+        const res = await fetch(`${fbUrl}/playlists.json`);
+        if (res.ok) {
+          const data = await res.json();
+          const arr = data ? Object.values(data) : [];
+          arr.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+          setLocalAll(arr);
+          return arr;
+        }
+      } catch (e) {
+        console.warn('Firebase 조회 실패, 로컬 목록 사용:', e);
+      }
+    }
+    return getLocalAll();
+  }
+
+  async function savePlaylist(playlist) {
+    const id = playlist.savedId || 'saved-' + Date.now().toString(36);
+    const entry = {
+      savedId: id,
+      name: playlist.name,
+      tracks: playlist.tracks || [],
+      savedAt: Date.now(),
+    };
+
+    const current = getLocalAll().filter((p) => p.savedId !== id && p.name !== entry.name);
+    current.unshift(entry);
+    setLocalAll(current);
+
+    const fbUrl = getFirebaseUrl();
+    if (fbUrl) {
+      await fetch(`${fbUrl}/playlists/${encodeURIComponent(id)}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(entry),
+      });
+    }
+
+    return entry;
+  }
+
+  async function removePlaylist(savedId) {
+    const current = getLocalAll().filter((p) => p.savedId !== savedId);
+    setLocalAll(current);
+
+    const fbUrl = getFirebaseUrl();
+    if (fbUrl) {
+      await fetch(`${fbUrl}/playlists/${encodeURIComponent(savedId)}.json`, {
+        method: 'DELETE',
+      });
+    }
+  }
+
+  return {
+    getFirebaseUrl,
+    setFirebaseUrl,
+    listAll,
+    savePlaylist,
+    removePlaylist,
   };
 })();

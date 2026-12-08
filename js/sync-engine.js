@@ -29,6 +29,7 @@ window.SyncEngine = (() => {
       ],
       activePlaylistId: 'pl-default',
       autoQueue: false,
+      autoQueueFilter: 'related',
       lastAutoAddedForKey: '',
       playback: {
         playlistId: 'pl-default',
@@ -289,6 +290,11 @@ window.SyncEngine = (() => {
       case 'TOGGLE_AUTO_QUEUE': {
         roomState.autoQueue = !roomState.autoQueue;
         logText = `${actor}님이 끝곡 후 자동 추가를 ${roomState.autoQueue ? '켰습니다' : '껐습니다'}.`;
+        break;
+      }
+
+      case 'SET_AUTO_QUEUE_FILTER': {
+        roomState.autoQueueFilter = action.filter || 'related';
         break;
       }
 

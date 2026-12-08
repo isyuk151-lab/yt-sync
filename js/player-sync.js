@@ -188,6 +188,10 @@ window.PlayerSync = (() => {
     return isReady && player?.getCurrentTime ? player.getCurrentTime() : 0;
   }
 
+  function getDuration() {
+    return isReady && player?.getDuration ? player.getDuration() : 0;
+  }
+
   function setLowQualityMode(enabled) {
     lowQualityMode = Boolean(enabled);
     if (isReady && player?.setPlaybackQuality) {
@@ -202,6 +206,7 @@ window.PlayerSync = (() => {
     applyRemotePlayback,
     unmute,
     getCurrentTime,
+    getDuration,
     setLowQualityMode,
   };
 })();

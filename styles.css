@@ -1020,13 +1020,23 @@ select:focus {
 }
 
 .player-wrapper.audio-only-mode #ytPlayer {
-  position: fixed;
-  left: -9999px;
-  top: -9999px;
-  width: 2px;
-  height: 2px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 160px;
+  height: 90px;
   opacity: 0.01;
   pointer-events: none;
+  z-index: 1;
+}
+
+.player-wrapper.low-quality-mode #ytPlayer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 256px;
+  height: 144px;
+  transform-origin: top left;
 }
 
 .audio-only-overlay {
@@ -1040,7 +1050,7 @@ select:focus {
   text-align: center;
   padding: 16px;
   gap: 4px;
-  z-index: 4;
+  z-index: 10;
 }
 
 .audio-only-icon {
@@ -1135,4 +1145,58 @@ select:focus {
 
 .mini-bar-controls button:hover {
   background: var(--surface-hover);
+}
+
+/* 자동추가 필터 행 */
+.auto-queue-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.auto-queue-filter-row label {
+  white-space: nowrap;
+}
+
+.auto-queue-filter-row select {
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+
+/* 더 작아진 미니바 PiP + 재생위치 슬라이더 */
+.mini-bar-pip {
+  width: 210px;
+}
+
+.mini-bar-wrap {
+  background: rgba(24, 27, 35, 0.96);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 5px 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.mini-seek {
+  width: 100%;
+  height: 4px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.mini-bar-controls {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  gap: 4px;
+}
+
+.mini-bar-controls button {
+  height: 24px;
+  font-size: 0.76rem;
 }

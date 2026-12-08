@@ -278,62 +278,78 @@ window.YouTubeAPI = (() => {
     }
   }
 
-  // 국가 + 장르별 노래 랭킹 / 인기 차트 조회 (한국 포함 전체 지원)
-  const GENRE_META = {
-    all: { rssId: '', terms: { kr: '최신 인기 가요', us: 'top hits', jp: 'j-pop hits', gb: 'uk top hits' } },
-    kpop: { rssId: '51', terms: { kr: 'K-Pop', us: 'K-Pop', jp: 'K-Pop', gb: 'K-Pop' } },
-    pop: { rssId: '14', terms: { kr: '팝송 인기', us: 'pop hits', jp: 'pop hits', gb: 'uk pop' } },
-    ballad: { rssId: '', terms: { kr: '한국 발라드', us: 'acoustic ballad', jp: 'j-pop ballad', gb: 'ballad' } },
-    hiphop: { rssId: '18', terms: { kr: '한국 힙합', us: 'hip hop rap', jp: 'japanese hip hop', gb: 'uk rap' } },
-    rnb: { rssId: '15', terms: { kr: '한국 R&B', us: 'r&b soul', jp: 'japanese r&b', gb: 'r&b' } },
-    dance: { rssId: '17', terms: { kr: '댄스 일렉', us: 'dance edm', jp: 'electronic dance', gb: 'dance' } },
-    rock: { rssId: '21', terms: { kr: '한국 록 밴드', us: 'rock hits', jp: 'j-rock', gb: 'uk rock' } },
-    ost: { rssId: '16', terms: { kr: '드라마 OST', us: 'movie soundtrack', jp: 'anime ost', gb: 'soundtrack' } },
-    jpop: { rssId: '27', terms: { kr: 'J-Pop', us: 'J-Pop', jp: 'J-Pop', gb: 'J-Pop' } },
-  };
+  // CORS 우회용 JSONP 헬퍼 (한국 차트/검색 안정화)
+  function jsonp(url, timeoutMs = 6000) {
+    return new Promise((resolve, reject) => {
+      const cbName = '__ytp_cb_' + Math.random().toString(36).slice(2);
+      const script = document.createElement('script');
+      let done = false;
 
-  async function fetchTopChart(country = 'kr', genre = 'all') {
-    const meta = GENRE_META[genre] || GENRE_META.all;
-
-    // 한국(kr)은 Apple RSS가 중단된 경우가 많아 iTunes Search API를 우선 사용하고,
-    // 미국/일본/영국은 RSS 차트를 먼저 시도한 뒤 실패 시 Search API로 폴백
-    if (country !== 'kr' && meta.rssId !== null) {
-      try {
-        const genreSeg = meta.rssId ? `/genre=${meta.rssId}` : '';
-        const rssUrl = `https://itunes.apple.com/${country}/rss/topsongs/limit=50${genreSeg}/json`;
-        const data = await fetchWithTimeout(rssUrl, 4000);
-        const entries = data?.feed?.entry || [];
-        if (entries.length > 0) {
-          return entries.map((entry, idx) => {
-            const images = entry['im:image'] || [];
-            return {
-              rank: idx + 1,
-              title: entry['im:name']?.label || '',
-              artist: entry['im:artist']?.label || '',
-              thumbnail: images[images.length - 1]?.label || '',
-            };
-          });
+      const timer = setTimeout(() => {
+        if (!done) {
+          done = true;
+          cleanup();
+          reject(new Error('응답 시간이 초과되었습니다.'));
         }
-      } catch {
-        // 아래 Search API 폴백으로 진행
+      }, timeoutMs);
+
+      function cleanup() {
+        clearTimeout(timer);
+        delete window[cbName];
+        script.remove();
       }
+
+      window[cbName] = (data) => {
+        if (!done) {
+          done = true;
+          cleanup();
+          resolve(data);
+        }
+      };
+
+      script.onerror = () => {
+        if (!done) {
+          done = true;
+          cleanup();
+          reject(new Error('네트워크 요청에 실패했습니다.'));
+        }
+      };
+
+      const sep = url.includes('?') ? '&' : '?';
+      script.src = `${url}${sep}callback=${cbName}`;
+      document.head.appendChild(script);
+    });
+  }
+
+  // 실시간 한국 인기 노래 랭킹 조회 (JSONP로 CORS 차단 없이 안정 작동)
+  async function fetchTopChart() {
+    try {
+      const data = await jsonp(
+        'https://itunes.apple.com/search?term=k-pop&country=kr&entity=song&limit=50'
+      );
+      const items = data?.results || [];
+      if (items.length > 0) {
+        return items.map((item, idx) => ({
+          rank: idx + 1,
+          title: item.trackName || '',
+          artist: item.artistName || '',
+          thumbnail: item.artworkUrl100 || item.artworkUrl60 || '',
+        }));
+      }
+    } catch {
+      // 폴백: Deezer 글로벌 차트 JSONP
     }
 
-    const term = meta.terms[country] || meta.terms.kr;
-    const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(
-      term
-    )}&country=${encodeURIComponent(country)}&entity=song&limit=50`;
-    const data = await fetchWithTimeout(searchUrl, 5000);
-    const items = data?.results || [];
-    if (items.length === 0) {
-      throw new Error('해당 국가/장르의 곡 목록을 찾지 못했습니다.');
+    const dz = await jsonp('https://api.deezer.com/chart/0/tracks?limit=50&output=jsonp');
+    const tracks = dz?.data || [];
+    if (tracks.length === 0) {
+      throw new Error('랭킹 목록을 불러오지 못했습니다.');
     }
-
-    return items.map((item, idx) => ({
+    return tracks.map((t, idx) => ({
       rank: idx + 1,
-      title: item.trackName || '',
-      artist: item.artistName || '',
-      thumbnail: item.artworkUrl100 || item.artworkUrl60 || '',
+      title: t.title || '',
+      artist: t.artist?.name || '',
+      thumbnail: t.album?.cover_medium || t.album?.cover_small || '',
     }));
   }
 

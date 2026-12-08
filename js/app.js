@@ -767,8 +767,8 @@
     if ('documentPictureInPicture' in window) {
       try {
         pipWindow = await window.documentPictureInPicture.requestWindow({
-          width: 340,
-          height: 52,
+          width: 320,
+          height: 50,
         });
 
         const currentVol = window.PlayerSync.getVolume();
@@ -900,13 +900,14 @@
               transition: width 0.2s linear;
             }
             .bar {
-              height: 48px;
+              height: 46px;
+              min-width: 0;
               flex-shrink: 0;
               display: flex;
               align-items: center;
               justify-content: space-between;
               gap: 6px;
-              padding: 0 10px;
+              padding: 0 8px;
             }
             .title {
               flex: 1;
@@ -939,11 +940,11 @@
               border: none;
               background: transparent;
               color: #cbd5e1;
-              width: 24px;
-              height: 24px;
+              width: 28px;
+              height: 28px;
               border-radius: 50%;
               cursor: pointer;
-              font-size: 11.5px;
+              font-size: 13px;
               display: grid;
               place-items: center;
               flex-shrink: 0;
@@ -952,11 +953,33 @@
             button.play { background: #1db954; color: #000; font-weight: 700; }
             button.play:hover { background: #1ed760; }
             button.active-toggle { color: #1db954; background: rgba(29,185,84,0.16); }
-            /* 창을 더 좁게 줄였을 때 제목도 같이 줄어들고 버튼 유지 */
+            /* 창을 더 좁게 줄였을 때 제목도 같이 줄어들고 슬라이더 숨김 */
             @media (max-width: 280px) {
               .title { font-size: 11px; }
               .vol-slider { display: none; }
               .bar { padding: 0 6px; gap: 4px; }
+            }
+            /* 가장 작게 줄였을 때: ⏮ ▶ ⏭ 3개 버튼만 남김 */
+            @media (max-width: 255px) {
+              .title,
+              .volume-wrap,
+              #docPipShuffle {
+                display: none;
+              }
+              .bar {
+                justify-content: center;
+                padding: 0 4px;
+              }
+              .controls {
+                width: 100%;
+                justify-content: center;
+                gap: 14px;
+              }
+              .controls button {
+                width: 34px;
+                height: 34px;
+                font-size: 16px;
+              }
             }
           </style>
         `;

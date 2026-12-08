@@ -1122,12 +1122,12 @@ select:focus {
 .pip-btn {
   background: transparent;
   color: #cbd5e1;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 0.85rem;
+  font-size: 0.95rem;
 }
 
 .pip-btn:hover {

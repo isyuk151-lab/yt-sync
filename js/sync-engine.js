@@ -28,6 +28,8 @@ window.SyncEngine = (() => {
         },
       ],
       activePlaylistId: 'pl-default',
+      autoQueue: false,
+      lastAutoAddedForKey: '',
       playback: {
         playlistId: 'pl-default',
         trackIndex: -1,
@@ -281,6 +283,38 @@ window.SyncEngine = (() => {
           }
         }
         logText = `${actor}님이 "${removed.title}"을(를) 삭제했습니다.`;
+        break;
+      }
+
+      case 'TOGGLE_AUTO_QUEUE': {
+        roomState.autoQueue = !roomState.autoQueue;
+        logText = `${actor}님이 끝곡 후 자동 추가를 ${roomState.autoQueue ? '켰습니다' : '껐습니다'}.`;
+        break;
+      }
+
+      case 'ADD_AND_PLAY': {
+        if (action.forTrackKey && roomState.lastAutoAddedForKey === action.forTrackKey) {
+          return; // 이미 이 곡에 대한 자동 추가가 처리됨 (중복 방지)
+        }
+        const pl = roomState.playlists.find((p) => p.id === action.playlistId);
+        if (!pl || !action.track) return;
+        if (action.forTrackKey) {
+          roomState.lastAutoAddedForKey = action.forTrackKey;
+        }
+        const newTrack = { ...action.track, addedBy: action.track.addedBy || '자동 선곡' };
+        pl.tracks.push(newTrack);
+        const newIdx = pl.tracks.length - 1;
+        roomState.activePlaylistId = pl.id;
+        roomState.playback = {
+          playlistId: pl.id,
+          trackIndex: newIdx,
+          videoId: newTrack.videoId,
+          state: 'playing',
+          currentTime: 0,
+          updatedAt: Date.now(),
+          triggeredBy: '자동 선곡',
+        };
+        logText = `✨ 자동 선곡: "${newTrack.title}" 추가 및 재생`;
         break;
       }
 

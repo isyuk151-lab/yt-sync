@@ -10,11 +10,28 @@
   const copyRoomLinkBtn = $('copyRoomLinkBtn');
   const leaveRoomBtn = $('leaveRoomBtn');
 
-  const googleLoginBtn = $('googleLoginBtn');
-  const userProfileBox = $('userProfileBox');
-  const userAvatar = $('userAvatar');
-  const userName = $('userName');
-  const logoutBtn = $('logoutBtn');
+  const openBarPipBtn = $('openBarPipBtn');
+  const audioOnlyBtn = $('audioOnlyBtn');
+  const lowQualityBtn = $('lowQualityBtn');
+  const openDbSettingsBtn = $('openDbSettingsBtn');
+  const dbSettingsModal = $('dbSettingsModal');
+  const firebaseUrlInput = $('firebaseUrlInput');
+  const saveDbSettingsBtn = $('saveDbSettingsBtn');
+
+  const playerWrapper = document.querySelector('.player-wrapper');
+  const audioOnlyOverlay = $('audioOnlyOverlay');
+  const miniBarPip = $('miniBarPip');
+  const miniBarList = $('miniBarList');
+  const miniPrevBtn = $('miniPrevBtn');
+  const miniPlayBtn = $('miniPlayBtn');
+  const miniNextBtn = $('miniNextBtn');
+  const miniToggleListBtn = $('miniToggleListBtn');
+
+  let isAudioOnly = false;
+  let isLowQuality = false;
+  let pipWindow = null;
+  let pipExpanded = false;
+  let miniExpanded = false;
 
   const nicknameInput = $('nicknameInput');
   const createRoomBtn = $('createRoomBtn');
@@ -37,8 +54,10 @@
 
   const playlistSelect = $('playlistSelect');
   const newPlaylistBtn = $('newPlaylistBtn');
-  const importYtPlaylistBtn = $('importYtPlaylistBtn');
-  const exportYtPlaylistBtn = $('exportYtPlaylistBtn');
+  const savePlaylistBtn = $('savePlaylistBtn');
+  const openSavedPlaylistsBtn = $('openSavedPlaylistsBtn');
+  const savedCountBadge = $('savedCountBadge');
+  const autoQueueBtn = $('autoQueueBtn');
   const deletePlaylistBtn = $('deletePlaylistBtn');
 
   const videoUrlInput = $('videoUrlInput');
@@ -47,17 +66,16 @@
   const ytSearchBtn = $('ytSearchBtn');
   const searchResultsList = $('searchResultsList');
 
+  const chartCountrySelect = $('chartCountrySelect');
+  const chartGenreSelect = $('chartGenreSelect');
+  const loadChartBtn = $('loadChartBtn');
+  const chartList = $('chartList');
+
   const trackCountLabel = $('trackCountLabel');
   const trackList = $('trackList');
 
-  const settingsModal = $('settingsModal');
-  const openSettingsBtn = $('openSettingsBtn');
-  const clientIdInput = $('clientIdInput');
-  const apiKeyInput = $('apiKeyInput');
-  const saveSettingsBtn = $('saveSettingsBtn');
-
-  const importModal = $('importModal');
-  const myYtPlaylistsContainer = $('myYtPlaylistsContainer');
+  const savedPlaylistsModal = $('savedPlaylistsModal');
+  const savedPlaylistsContainer = $('savedPlaylistsContainer');
   const toastContainer = $('toastContainer');
 
   // 초기화
@@ -66,6 +84,7 @@
     checkInviteUrl();
     bindEvents();
     setupSyncAndPlayer();
+    refreshSavedCount();
   }
 
   function loadSavedNickname() {
@@ -79,8 +98,7 @@
       localStorage.setItem('yt_party_nickname', val);
       return val;
     }
-    const ytUser = window.YouTubeAPI.getUser();
-    return ytUser?.name || '익명 친구';
+    return '익명 친구';
   }
 
   function checkInviteUrl() {
@@ -107,6 +125,11 @@
     modalEl.classList.add('hidden');
   }
 
+  async function refreshSavedCount() {
+    const list = await window.SavedPlaylistsStore.listAll();
+    savedCountBadge.textContent = list.length;
+  }
+
   function bindEvents() {
     // 모달 닫기
     document.querySelectorAll('[data-close]').forEach((btn) => {
@@ -116,43 +139,17 @@
       bg.addEventListener('click', () => bg.closest('.modal').classList.add('hidden'));
     });
 
-    // 설정 모달
-    openSettingsBtn.addEventListener('click', () => {
-      const cfg = window.YouTubeAPI.getConfig();
-      clientIdInput.value = cfg.clientId;
-      apiKeyInput.value = cfg.apiKey;
-      openModal(settingsModal);
+    // 클라우드 저장소(Firebase) 설정 모달
+    openDbSettingsBtn.addEventListener('click', () => {
+      firebaseUrlInput.value = window.SavedPlaylistsStore.getFirebaseUrl();
+      openModal(dbSettingsModal);
     });
 
-    saveSettingsBtn.addEventListener('click', () => {
-      window.YouTubeAPI.saveConfig(clientIdInput.value, apiKeyInput.value);
-      closeModal(settingsModal);
-      showToast('설정이 저장되었습니다.', 'success');
-    });
-
-    // YouTube 로그인 / 로그아웃
-    googleLoginBtn.addEventListener('click', async () => {
-      try {
-        const user = await window.YouTubeAPI.login();
-        updateAuthUI(user);
-        if (!nicknameInput.value.trim()) {
-          nicknameInput.value = user.name;
-        }
-        showToast(`${user.name} 계정으로 로그인되었습니다!`, 'success');
-      } catch (err) {
-        if (err.message === 'NO_CLIENT_ID') {
-          showToast('먼저 설정에서 Google OAuth Client ID를 입력해주세요.', 'error');
-          openSettingsBtn.click();
-        } else {
-          showToast(err.message || '로그인에 실패했습니다.', 'error');
-        }
-      }
-    });
-
-    logoutBtn.addEventListener('click', () => {
-      window.YouTubeAPI.logout();
-      updateAuthUI(null);
-      showToast('로그아웃되었습니다.');
+    saveDbSettingsBtn.addEventListener('click', async () => {
+      window.SavedPlaylistsStore.setFirebaseUrl(firebaseUrlInput.value);
+      closeModal(dbSettingsModal);
+      await refreshSavedCount();
+      showToast('서버 저장 설정이 반영되었습니다.', 'success');
     });
 
     // 방 만들기 / 입장하기
@@ -212,8 +209,46 @@
       window.PlayerSync.applyRemotePlayback(null);
       partyView.classList.add('hidden');
       roomBadge.classList.add('hidden');
+      openBarPipBtn.classList.add('hidden');
+      audioOnlyBtn.classList.add('hidden');
+      lowQualityBtn.classList.add('hidden');
+      miniBarPip.classList.add('hidden');
+      if (pipWindow && !pipWindow.closed) pipWindow.close();
       lobbyView.classList.remove('hidden');
       activityLog.innerHTML = '';
+    });
+
+    // 게임 절전 (음악만 듣기 / 저화질)
+    lowQualityBtn.addEventListener('click', () => {
+      isLowQuality = !isLowQuality;
+      window.PlayerSync.setLowQualityMode(isLowQuality || isAudioOnly);
+      lowQualityBtn.classList.toggle('active-toggle', isLowQuality);
+      lowQualityBtn.textContent = isLowQuality ? '📉 144p ON' : '📉 저화질';
+      showToast(isLowQuality ? '화질을 144p로 낮췄습니다 (음질 유지).' : '화질을 자동으로 복구했습니다.');
+    });
+
+    audioOnlyBtn.addEventListener('click', () => {
+      isAudioOnly = !isAudioOnly;
+      playerWrapper.classList.toggle('audio-only-mode', isAudioOnly);
+      audioOnlyOverlay.classList.toggle('hidden', !isAudioOnly);
+      audioOnlyBtn.classList.toggle('active-toggle', isAudioOnly);
+      audioOnlyBtn.textContent = isAudioOnly ? '🎧 음악만 ON' : '🎧 음악만';
+      window.PlayerSync.setLowQualityMode(isAudioOnly || isLowQuality);
+      showToast(isAudioOnly ? '음악만 듣기 모드 활성화 (GPU/CPU 절약)' : '영상 화면을 다시 표시합니다.');
+    });
+
+    // 작은 바형 PiP 열기 (Chrome/Edge Document PiP 우선, 미지원 시 화면 내 미니바)
+    openBarPipBtn.addEventListener('click', openBarPip);
+
+    // 폴백 미니바 4버튼 이벤트
+    miniPrevBtn.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' }));
+    miniNextBtn.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' }));
+    miniPlayBtn.addEventListener('click', toggleRoomPlayPause);
+    miniToggleListBtn.addEventListener('click', () => {
+      miniExpanded = !miniExpanded;
+      miniBarList.classList.toggle('hidden', !miniExpanded);
+      miniToggleListBtn.textContent = miniExpanded ? '▼' : '▲';
+      renderMiniBarState(window.SyncEngine.getState());
     });
 
     // 플레이어 컨트롤
@@ -221,29 +256,7 @@
       window.PlayerSync.unmute();
     });
 
-    playPauseBtn.addEventListener('click', () => {
-      const state = window.SyncEngine.getState();
-      if (!state.playback.videoId) {
-        const activePl = getActivePlaylist(state);
-        if (activePl && activePl.tracks.length > 0) {
-          window.SyncEngine.dispatchAction({
-            type: 'PLAY_TRACK',
-            playlistId: activePl.id,
-            trackIndex: 0,
-          });
-        } else {
-          showToast('플레이리스트에 먼저 곡을 추가해주세요.');
-        }
-        return;
-      }
-
-      const nextPlayState = state.playback.state === 'playing' ? 'paused' : 'playing';
-      window.SyncEngine.dispatchAction({
-        type: 'SET_PLAYBACK',
-        state: nextPlayState,
-        currentTime: window.PlayerSync.getCurrentTime(),
-      });
-    });
+    playPauseBtn.addEventListener('click', toggleRoomPlayPause);
 
     prevTrackBtn.addEventListener('click', () => {
       window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' });
@@ -290,82 +303,50 @@
       }
     });
 
-    // 내 유튜브 플리 가져오기
-    importYtPlaylistBtn.addEventListener('click', async () => {
-      if (!window.YouTubeAPI.isLoggedIn()) {
-        showToast('먼저 우측 상단에서 YouTube 로그인을 해주세요.', 'error');
-        return;
-      }
-      openModal(importModal);
-      myYtPlaylistsContainer.innerHTML = '<p class="muted">내 유튜브 플레이리스트를 불러오는 중...</p>';
-      try {
-        const playlists = await window.YouTubeAPI.fetchMyPlaylists();
-        if (playlists.length === 0) {
-          myYtPlaylistsContainer.innerHTML = '<p class="muted">계정에 저장된 플레이리스트가 없습니다.</p>';
-          return;
-        }
-        myYtPlaylistsContainer.innerHTML = '';
-        playlists.forEach((pl) => {
-          const card = document.createElement('div');
-          card.className = 'yt-pl-card';
-          card.innerHTML = `
-            <img src="${pl.thumbnail || ''}" alt="" />
-            <div class="info">
-              <div class="title">${escapeHtml(pl.title)}</div>
-              <div class="count">${pl.itemCount}곡</div>
-            </div>
-            <button class="btn btn-primary btn-sm">가져오기</button>
-          `;
-          card.querySelector('button').addEventListener('click', async (e) => {
-            const btn = e.currentTarget;
-            btn.disabled = true;
-            btn.textContent = '불러오는 중...';
-            try {
-              const tracks = await window.YouTubeAPI.fetchPlaylistItems(pl.id);
-              window.SyncEngine.dispatchAction({
-                type: 'IMPORT_PLAYLIST',
-                name: pl.title,
-                tracks,
-              });
-              closeModal(importModal);
-              showToast(`"${pl.title}" (${tracks.length}곡)을 방에 불러왔습니다!`, 'success');
-            } catch (err) {
-              showToast(err.message, 'error');
-              btn.disabled = false;
-              btn.textContent = '가져오기';
-            }
-          });
-          myYtPlaylistsContainer.appendChild(card);
-        });
-      } catch (err) {
-        myYtPlaylistsContainer.innerHTML = `<p class="muted">오류: ${escapeHtml(err.message)}</p>`;
-      }
-    });
-
-    // 현재 플리를 내 유튜브 계정에 저장
-    exportYtPlaylistBtn.addEventListener('click', async () => {
-      if (!window.YouTubeAPI.isLoggedIn()) {
-        showToast('먼저 우측 상단에서 YouTube 로그인을 해주세요.', 'error');
-        return;
-      }
+    // 현재 플리 저장
+    savePlaylistBtn.addEventListener('click', async () => {
       const state = window.SyncEngine.getState();
       const activePl = getActivePlaylist(state);
       if (!activePl || activePl.tracks.length === 0) {
-        showToast('저장할 곡이 없습니다.', 'error');
+        showToast('저장할 곡이 없습니다. 먼저 곡을 추가해주세요.', 'error');
         return;
       }
-      exportYtPlaylistBtn.disabled = true;
+      const customName = prompt('저장할 플레이리스트 이름을 확인하세요:', activePl.name);
+      if (!customName || !customName.trim()) return;
+
+      savePlaylistBtn.disabled = true;
       try {
-        const result = await window.YouTubeAPI.exportPlaylistToYouTube(activePl.name, activePl.tracks);
-        showToast(`내 유튜브 계정에 "${activePl.name}" (${result.addedCount}곡)이 저장되었습니다!`, 'success');
+        await window.SavedPlaylistsStore.savePlaylist({
+          name: customName.trim(),
+          tracks: activePl.tracks,
+        });
+        await refreshSavedCount();
+        const isCloud = Boolean(window.SavedPlaylistsStore.getFirebaseUrl());
+        showToast(
+          isCloud
+            ? `"${customName.trim()}" 플리가 서버에 저장되었습니다!`
+            : `"${customName.trim()}" 플리가 저장되었습니다! (저장된 플리에서 선택 가능)`,
+          'success'
+        );
       } catch (err) {
-        showToast('저장 실패: ' + err.message, 'error');
+        showToast('저장 중 오류: ' + err.message, 'error');
       } finally {
-        exportYtPlaylistBtn.disabled = false;
+        savePlaylistBtn.disabled = false;
       }
     });
 
-    // 추가 탭 전환 (URL / 검색)
+    // 저장된 플리 목록 열기
+    openSavedPlaylistsBtn.addEventListener('click', async () => {
+      openModal(savedPlaylistsModal);
+      await renderSavedPlaylistsModal();
+    });
+
+    // 마지막 곡 끝날 시 자동 추가 토글
+    autoQueueBtn.addEventListener('click', () => {
+      window.SyncEngine.dispatchAction({ type: 'TOGGLE_AUTO_QUEUE' });
+    });
+
+    // 추가 탭 전환 (링크 / 검색 / 노래 랭킹)
     document.querySelectorAll('.add-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.add-tab').forEach((t) => t.classList.remove('active'));
@@ -373,19 +354,79 @@
         const target = tab.dataset.tab;
         $('tabUrl').classList.toggle('hidden', target !== 'url');
         $('tabSearch').classList.toggle('hidden', target !== 'search');
+        $('tabCharts').classList.toggle('hidden', target !== 'charts');
       });
     });
 
-    // URL로 곡/플리 추가
+    // URL로 곡/재생목록 추가
     addVideoUrlBtn.addEventListener('click', handleAddByUrl);
     videoUrlInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') handleAddByUrl();
     });
 
-    // 유튜브 검색
+    // 로그인 없는 유튜브 검색
     ytSearchBtn.addEventListener('click', handleSearch);
     ytSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') handleSearch();
+    });
+
+    // 노래 랭킹 차트 불러오기
+    loadChartBtn.addEventListener('click', handleLoadChart);
+    chartCountrySelect.addEventListener('change', () => {
+      if (!chartList.classList.contains('hidden')) handleLoadChart();
+    });
+    chartGenreSelect.addEventListener('change', () => {
+      if (!chartList.classList.contains('hidden')) handleLoadChart();
+    });
+  }
+
+  async function renderSavedPlaylistsModal() {
+    savedPlaylistsContainer.innerHTML = '<p class="muted">불러오는 중...</p>';
+    const list = await window.SavedPlaylistsStore.listAll();
+    savedCountBadge.textContent = list.length;
+
+    if (list.length === 0) {
+      savedPlaylistsContainer.innerHTML =
+        '<p class="muted">저장된 플레이리스트가 없습니다. 상단의 "💾 플리 저장" 버튼을 눌러 저장해 보세요!</p>';
+      return;
+    }
+
+    savedPlaylistsContainer.innerHTML = '';
+    list.forEach((pl) => {
+      const thumb = pl.tracks?.[0]?.thumbnail || '';
+      const dateStr = pl.savedAt ? new Date(pl.savedAt).toLocaleDateString('ko-KR') : '';
+      const card = document.createElement('div');
+      card.className = 'yt-pl-card';
+      card.innerHTML = `
+        <img src="${thumb}" alt="" />
+        <div class="info">
+          <div class="title">${escapeHtml(pl.name)}</div>
+          <div class="count">${pl.tracks?.length || 0}곡 ${dateStr ? `· ${dateStr}` : ''}</div>
+        </div>
+        <div class="yt-pl-actions">
+          <button class="btn btn-primary btn-sm load-btn">듣기</button>
+          <button class="btn btn-ghost btn-sm danger del-btn">삭제</button>
+        </div>
+      `;
+
+      card.querySelector('.load-btn').addEventListener('click', () => {
+        window.SyncEngine.dispatchAction({
+          type: 'IMPORT_PLAYLIST',
+          name: pl.name,
+          tracks: pl.tracks || [],
+        });
+        closeModal(savedPlaylistsModal);
+        showToast(`"${pl.name}" (${pl.tracks?.length || 0}곡)을 방에 불러왔습니다!`, 'success');
+      });
+
+      card.querySelector('.del-btn').addEventListener('click', async () => {
+        if (!confirm(`"${pl.name}" 저장된 플리를 삭제할까요?`)) return;
+        await window.SavedPlaylistsStore.removePlaylist(pl.savedId);
+        await renderSavedPlaylistsModal();
+        showToast('저장된 플리가 삭제되었습니다.');
+      });
+
+      savedPlaylistsContainer.appendChild(card);
     });
   }
 
@@ -395,22 +436,24 @@
 
     const parsed = window.YouTubeAPI.parseYouTubeUrl(raw);
     if (!parsed) {
-      showToast('올바른 유튜브 영상 또는 플레이리스트 링크를 입력해주세요.', 'error');
+      showToast('올바른 유튜브 영상 또는 재생목록 링크를 입력해주세요.', 'error');
       return;
     }
 
     const state = window.SyncEngine.getState();
     addVideoUrlBtn.disabled = true;
+    addVideoUrlBtn.textContent = '로딩';
 
     try {
       if (parsed.type === 'playlist') {
-        const tracks = await window.YouTubeAPI.fetchPlaylistItems(parsed.listId, true);
+        showToast('유튜브 재생목록에서 곡 정보를 가져오는 중입니다...');
+        const tracks = await window.YouTubeAPI.fetchPlaylistTracks(parsed.listId);
         window.SyncEngine.dispatchAction({
           type: 'ADD_TRACKS',
           playlistId: state.activePlaylistId,
           tracks,
         });
-        showToast(`플레이리스트에서 ${tracks.length}곡을 추가했습니다!`, 'success');
+        showToast(`재생목록에서 ${tracks.length}곡을 추가했습니다!`, 'success');
       } else {
         const meta = await window.YouTubeAPI.fetchVideoMetadata(parsed.videoId);
         window.SyncEngine.dispatchAction({
@@ -424,6 +467,7 @@
       showToast(err.message || '영상을 추가하지 못했습니다.', 'error');
     } finally {
       addVideoUrlBtn.disabled = false;
+      addVideoUrlBtn.textContent = '추가';
     }
   }
 
@@ -431,13 +475,22 @@
     const q = ytSearchInput.value.trim();
     if (!q) return;
 
+    // 혹시 검색창에 유튜브 URL을 바로 붙여넣은 경우 처리
+    const parsed = window.YouTubeAPI.parseYouTubeUrl(q);
+    if (parsed) {
+      videoUrlInput.value = q;
+      ytSearchInput.value = '';
+      await handleAddByUrl();
+      return;
+    }
+
     ytSearchBtn.disabled = true;
     ytSearchBtn.textContent = '검색 중';
+    searchResultsList.innerHTML = '';
+    searchResultsList.classList.remove('hidden');
+
     try {
       const results = await window.YouTubeAPI.searchVideos(q);
-      searchResultsList.innerHTML = '';
-      searchResultsList.classList.remove('hidden');
-
       if (results.length === 0) {
         searchResultsList.innerHTML = '<li class="muted">검색 결과가 없습니다.</li>';
         return;
@@ -465,11 +518,84 @@
         });
         searchResultsList.appendChild(li);
       });
-    } catch (err) {
-      showToast(err.message, 'error');
+    } catch {
+      const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+      searchResultsList.innerHTML = `
+        <li class="muted" style="padding:8px;">
+          공개 검색 서버 응답이 지연되고 있습니다.
+          <a href="${ytUrl}" target="_blank" rel="noopener" style="color:#93c5fd;margin-left:4px;">유튜브에서 직접 검색 ↗</a>
+        </li>
+      `;
     } finally {
       ytSearchBtn.disabled = false;
       ytSearchBtn.textContent = '검색';
+    }
+  }
+
+  async function handleLoadChart() {
+    const country = chartCountrySelect.value;
+    const genre = chartGenreSelect.value;
+    loadChartBtn.disabled = true;
+    loadChartBtn.textContent = '조회 중';
+    chartList.classList.remove('hidden');
+    chartList.innerHTML = '<li class="muted" style="padding:8px;">실시간 차트를 불러오는 중...</li>';
+
+    try {
+      const songs = await window.YouTubeAPI.fetchTopChart(country, genre);
+      chartList.innerHTML = '';
+      songs.forEach((song) => {
+        const li = document.createElement('li');
+        li.className = 'chart-item';
+        li.innerHTML = `
+          <span class="chart-rank">${song.rank}</span>
+          <img src="${song.thumbnail}" alt="" />
+          <div class="chart-info">
+            <div class="title">${escapeHtml(song.title)}</div>
+            <div class="artist">${escapeHtml(song.artist)}</div>
+          </div>
+          <button class="btn btn-xs btn-primary">+ 추가</button>
+        `;
+
+        const addBtn = li.querySelector('button');
+        addBtn.addEventListener('click', async () => {
+          const query = `${song.artist} ${song.title}`;
+          addBtn.disabled = true;
+          addBtn.textContent = '찾는 중';
+          try {
+            const results = await window.YouTubeAPI.searchVideos(query);
+            if (results.length > 0) {
+              const state = window.SyncEngine.getState();
+              window.SyncEngine.dispatchAction({
+                type: 'ADD_TRACKS',
+                playlistId: state.activePlaylistId,
+                tracks: [results[0]],
+              });
+              showToast(`"${results[0].title}" 추가됨`, 'success');
+            } else {
+              window.open(
+                `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+                '_blank'
+              );
+            }
+          } catch {
+            showToast('자동 검색 서버가 혼잡하여 유튜브 검색창을 엽니다.');
+            window.open(
+              `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+              '_blank'
+            );
+          } finally {
+            addBtn.disabled = false;
+            addBtn.textContent = '+ 추가';
+          }
+        });
+
+        chartList.appendChild(li);
+      });
+    } catch (err) {
+      chartList.innerHTML = `<li class="muted" style="padding:8px;">차트 로딩 실패: ${escapeHtml(err.message)}</li>`;
+    } finally {
+      loadChartBtn.disabled = false;
+      loadChartBtn.textContent = '조회';
     }
   }
 
@@ -499,8 +625,37 @@
           currentTime,
         });
       },
-      onTrackEnded: () => {
-        // 중복 스킵 방지를 위해 방장이 다음 곡 신호 전송
+      onTrackEnded: async () => {
+        const state = window.SyncEngine.getState();
+        const pl = state.playlists.find((p) => p.id === state.playback.playlistId);
+        const isLastTrack = pl && state.playback.trackIndex >= pl.tracks.length - 1;
+
+        // 마지막 곡이 끝났고 자동 추가가 ON이면 프로그램이 자동으로 다음 곡 검색·추가 (중복 방지 내장)
+        if (isLastTrack && state.autoQueue) {
+          const currentTrack = pl.tracks[state.playback.trackIndex];
+          const forTrackKey = `${pl.id}:${state.playback.trackIndex}:${currentTrack?.videoId || ''}`;
+          const existingIds = new Set(pl.tracks.map((t) => t.videoId));
+          const seedQuery = currentTrack?.channelTitle
+            ? `${currentTrack.channelTitle} 노래`
+            : `${currentTrack?.title || '인기 가요'} 추천`;
+
+          try {
+            const candidates = await window.YouTubeAPI.searchVideos(seedQuery);
+            const nextTrack = candidates.find((c) => !existingIds.has(c.videoId)) || candidates[0];
+            if (nextTrack) {
+              window.SyncEngine.dispatchAction({
+                type: 'ADD_AND_PLAY',
+                playlistId: pl.id,
+                track: nextTrack,
+                forTrackKey,
+              });
+              return;
+            }
+          } catch {
+            // 검색 실패 시 기본 다음 곡 폴백
+          }
+        }
+
         if (window.SyncEngine.getIsHost()) {
           window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' });
         }
@@ -518,19 +673,184 @@
     lobbyView.classList.add('hidden');
     partyView.classList.remove('hidden');
     roomBadge.classList.remove('hidden');
+    openBarPipBtn.classList.remove('hidden');
+    audioOnlyBtn.classList.remove('hidden');
+    lowQualityBtn.classList.remove('hidden');
     roomCodeDisplay.textContent = `방 코드: ${code}`;
   }
 
-  function updateAuthUI(user) {
-    if (user) {
-      googleLoginBtn.classList.add('hidden');
-      userProfileBox.classList.remove('hidden');
-      userName.textContent = user.name;
-      userAvatar.src = user.avatar || '';
-    } else {
-      googleLoginBtn.classList.remove('hidden');
-      userProfileBox.classList.add('hidden');
+  function toggleRoomPlayPause() {
+    const state = window.SyncEngine.getState();
+    if (!state.playback.videoId) {
+      const activePl = getActivePlaylist(state);
+      if (activePl && activePl.tracks.length > 0) {
+        window.SyncEngine.dispatchAction({
+          type: 'PLAY_TRACK',
+          playlistId: activePl.id,
+          trackIndex: 0,
+        });
+      } else {
+        showToast('플레이리스트에 먼저 곡을 추가해주세요.');
+      }
+      return;
     }
+
+    const nextPlayState = state.playback.state === 'playing' ? 'paused' : 'playing';
+    window.SyncEngine.dispatchAction({
+      type: 'SET_PLAYBACK',
+      state: nextPlayState,
+      currentTime: window.PlayerSync.getCurrentTime(),
+    });
+  }
+
+  function getThreeVisibleTracks(state) {
+    const activePl = getActivePlaylist(state);
+    const tracks = activePl?.tracks || [];
+    if (tracks.length === 0) return { activePl, items: [] };
+
+    const curIdx = state.playback.playlistId === activePl.id ? state.playback.trackIndex : 0;
+    let start = Math.max(0, curIdx - 1);
+    if (start + 3 > tracks.length) {
+      start = Math.max(0, tracks.length - 3);
+    }
+    const items = tracks.slice(start, start + 3).map((t, offset) => ({
+      track: t,
+      index: start + offset,
+      isActive: state.playback.playlistId === activePl.id && state.playback.trackIndex === start + offset,
+    }));
+    return { activePl, items };
+  }
+
+  function renderMiniBarState(state) {
+    miniPlayBtn.textContent = state.playback.state === 'playing' ? '⏸' : '▶';
+    if (!miniExpanded) return;
+
+    const { activePl, items } = getThreeVisibleTracks(state);
+    miniBarList.innerHTML = '';
+    if (items.length === 0) {
+      miniBarList.innerHTML = '<li class="mini-bar-item">곡이 없습니다</li>';
+      return;
+    }
+    items.forEach(({ track, index, isActive }) => {
+      const li = document.createElement('li');
+      li.className = `mini-bar-item ${isActive ? 'active' : ''}`;
+      li.textContent = `${isActive ? '▶ ' : ''}${track.title}`;
+      li.addEventListener('click', () => {
+        window.SyncEngine.dispatchAction({
+          type: 'PLAY_TRACK',
+          playlistId: activePl.id,
+          trackIndex: index,
+        });
+      });
+      miniBarList.appendChild(li);
+    });
+  }
+
+  async function openBarPip() {
+    if (!('documentPictureInPicture' in window)) {
+      miniBarPip.classList.toggle('hidden');
+      renderMiniBarState(window.SyncEngine.getState());
+      showToast('이 브라우저는 외부 PiP 창을 지원하지 않아 화면 내 미니바로 열었습니다.');
+      return;
+    }
+
+    if (pipWindow && !pipWindow.closed) {
+      pipWindow.close();
+      return;
+    }
+
+    pipExpanded = false;
+    pipWindow = await window.documentPictureInPicture.requestWindow({
+      width: 270,
+      height: 52,
+    });
+
+    const doc = pipWindow.document;
+    doc.body.style.cssText =
+      'margin:0;padding:6px;background:#12141c;color:#f1f3f8;font-family:sans-serif;display:flex;flex-direction:column;justify-content:flex-end;height:100vh;box-sizing:border-box;gap:6px;overflow:hidden;';
+
+    const style = doc.createElement('style');
+    style.textContent = `
+      .list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; }
+      .list.hidden { display:none; }
+      .item { background:#222632; padding:5px 8px; border-radius:6px; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+      .item:hover { background:#2c3242; }
+      .item.active { background:rgba(255,59,92,0.28); color:#ff9eb0; font-weight:700; }
+      .bar { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+      button { background:#222632; color:#fff; border:1px solid #2e3444; border-radius:999px; height:34px; font-size:14px; cursor:pointer; }
+      button:hover { background:#2f3546; }
+    `;
+    doc.head.appendChild(style);
+
+    const listEl = doc.createElement('ul');
+    listEl.id = 'pipList';
+    listEl.className = 'list hidden';
+
+    const barEl = doc.createElement('div');
+    barEl.className = 'bar';
+    barEl.innerHTML = `
+      <button id="pPrev" title="되돌리기">⏮</button>
+      <button id="pPlay" title="정지/재생">▶</button>
+      <button id="pNext" title="다음곡">⏭</button>
+      <button id="pToggle" title="목록 펼치기">▲</button>
+    `;
+
+    doc.body.appendChild(listEl);
+    doc.body.appendChild(barEl);
+
+    doc.getElementById('pPrev').addEventListener('click', () =>
+      window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' })
+    );
+    doc.getElementById('pPlay').addEventListener('click', toggleRoomPlayPause);
+    doc.getElementById('pNext').addEventListener('click', () =>
+      window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' })
+    );
+    doc.getElementById('pToggle').addEventListener('click', () => {
+      pipExpanded = !pipExpanded;
+      listEl.classList.toggle('hidden', !pipExpanded);
+      doc.getElementById('pToggle').textContent = pipExpanded ? '▼' : '▲';
+      try {
+        pipWindow.resizeTo(270, pipExpanded ? 156 : 52);
+      } catch {}
+      renderPipWindowState(window.SyncEngine.getState());
+    });
+
+    pipWindow.addEventListener('pagehide', () => {
+      pipWindow = null;
+    });
+
+    renderPipWindowState(window.SyncEngine.getState());
+  }
+
+  function renderPipWindowState(state) {
+    if (!pipWindow || pipWindow.closed) return;
+    const doc = pipWindow.document;
+    const playBtn = doc.getElementById('pPlay');
+    const listEl = doc.getElementById('pipList');
+    if (playBtn) {
+      playBtn.textContent = state.playback.state === 'playing' ? '⏸' : '▶';
+    }
+    if (!listEl || !pipExpanded) return;
+
+    const { activePl, items } = getThreeVisibleTracks(state);
+    listEl.innerHTML = '';
+    if (items.length === 0) {
+      listEl.innerHTML = '<li class="item">곡이 없습니다</li>';
+      return;
+    }
+    items.forEach(({ track, index, isActive }) => {
+      const li = doc.createElement('li');
+      li.className = `item ${isActive ? 'active' : ''}`;
+      li.textContent = `${isActive ? '▶ ' : ''}${track.title}`;
+      li.addEventListener('click', () => {
+        window.SyncEngine.dispatchAction({
+          type: 'PLAY_TRACK',
+          playlistId: activePl.id,
+          trackIndex: index,
+        });
+      });
+      listEl.appendChild(li);
+    });
   }
 
   function getActivePlaylist(state) {
@@ -540,6 +860,10 @@
   }
 
   function renderRoomState(state) {
+    // 0. 자동 추가 토글 상태
+    autoQueueBtn.textContent = `✨ 자동 추가: ${state.autoQueue ? 'ON' : 'OFF'}`;
+    autoQueueBtn.classList.toggle('active-toggle', Boolean(state.autoQueue));
+
     // 1. 플레이리스트 드롭다운
     playlistSelect.innerHTML = '';
     state.playlists.forEach((pl) => {
@@ -577,7 +901,6 @@
 
       li.addEventListener('click', (e) => {
         if (e.target.closest('.track-actions')) return;
-        // 클릭 즉시 방 전체 재생!
         window.SyncEngine.dispatchAction({
           type: 'PLAY_TRACK',
           playlistId: activePl.id,
@@ -631,6 +954,9 @@
       `;
       membersList.appendChild(li);
     });
+
+    renderMiniBarState(state);
+    renderPipWindowState(state);
   }
 
   function appendLog(text) {

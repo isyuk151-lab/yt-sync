@@ -49,7 +49,6 @@
   const fallbackPipTitle = $('fallbackPipTitle');
   const fallbackPipMuteBtn = $('fallbackPipMuteBtn');
   const fallbackPipVolume = $('fallbackPipVolume');
-  const fallbackPipShuffle = $('fallbackPipShuffle');
   const fallbackPipPrev = $('fallbackPipPrev');
   const fallbackPipPlay = $('fallbackPipPlay');
   const fallbackPipNext = $('fallbackPipNext');
@@ -275,7 +274,6 @@
     // 스포티파이식 얇은 미니바 PiP 토글
     shuffleBtn.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'TOGGLE_SHUFFLE' }));
     pipToggleBtn.addEventListener('click', togglePip);
-    fallbackPipShuffle.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'TOGGLE_SHUFFLE' }));
     fallbackPipPrev.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' }));
     fallbackPipNext.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' }));
     fallbackPipPlay.addEventListener('click', () => playPauseBtn.click());
@@ -981,34 +979,27 @@
             button.play { background: #1db954; color: #000; font-weight: 700; }
             button.play:hover { background: #1ed760; }
             button.active-toggle { color: #1db954; background: rgba(29,185,84,0.16); }
-            /* 창을 더 좁게 줄였을 때 제목도 같이 줄어들고 슬라이더 숨김 */
-            @media (max-width: 280px) {
-              .title { font-size: 11px; }
+            /* 좁아질수록 슬라이더 숨기고, 브라우저 최소 크기에서도 제목 + ⏮ ▶ ⏭ 아이콘이 예쁘게 유지되도록 설정 */
+            @media (max-width: 300px) {
               .vol-slider { display: none; }
-              .bar { padding: 0 6px; gap: 4px; }
             }
-            /* 가장 작게 줄였을 때: ⏮ ▶ ⏭ 3개 버튼만 남기고 여백 최소화 */
-            @media (max-width: 260px) {
-              .title,
-              .volume-wrap,
-              #docPipShuffle {
-                display: none;
-              }
+            @media (max-width: 265px) {
+              .volume-wrap { display: none; }
               .bar {
-                height: 38px;
-                justify-content: center;
-                padding: 0 2px;
-                gap: 0;
+                height: 44px;
+                padding: 0 10px;
+                gap: 8px;
+              }
+              .title {
+                font-size: 12px;
               }
               .controls {
-                width: auto;
-                justify-content: center;
                 gap: 4px;
               }
               .controls button {
-                width: 32px;
-                height: 32px;
-                font-size: 16px;
+                width: 28px;
+                height: 28px;
+                font-size: 13px;
               }
             }
           </style>
@@ -1034,7 +1025,6 @@
               <input id="docPipVol" class="vol-slider" type="range" min="0" max="100" value="${currentVol}" title="음량 조절" />
             </div>
             <div class="controls">
-              <button id="docPipShuffle" title="셔플">🔀</button>
               <button id="docPipPrev" title="이전 곡">⏮</button>
               <button id="docPipPlay" class="play" title="재생/일시정지">▶</button>
               <button id="docPipNext" title="다음 곡">⏭</button>
@@ -1058,10 +1048,6 @@
           docSearchResults.classList.add('hidden');
           docSearchClose.style.display = 'none';
           doc.body.classList.remove('searching');
-        });
-
-        doc.getElementById('docPipShuffle').addEventListener('click', () => {
-          window.SyncEngine.dispatchAction({ type: 'TOGGLE_SHUFFLE' });
         });
 
         const muteBtn = doc.getElementById('docPipMute');
@@ -1235,22 +1221,18 @@
       titleText = currentTrack ? currentTrack.title : `YouTube (${pb.videoId})`;
     }
     const isPlaying = pb.state === 'playing';
-    const isShuffle = Boolean(pb.shuffle);
     const playIcon = isPlaying ? '⏸' : '▶';
 
     fallbackPipTitle.textContent = titleText;
     fallbackPipPlay.textContent = playIcon;
-    fallbackPipShuffle.classList.toggle('active-toggle', isShuffle);
     renderPipPlaylist(fallbackPipPlaylist, state, document);
 
     if (pipWindow && !pipWindow.closed) {
       const docTitle = pipWindow.document.getElementById('docPipTitle');
       const docPlay = pipWindow.document.getElementById('docPipPlay');
-      const docShuffle = pipWindow.document.getElementById('docPipShuffle');
       const docList = pipWindow.document.getElementById('docPipPlaylist');
       if (docTitle) docTitle.textContent = titleText;
       if (docPlay) docPlay.textContent = playIcon;
-      if (docShuffle) docShuffle.classList.toggle('active-toggle', isShuffle);
       renderPipPlaylist(docList, state, pipWindow.document);
     }
   }

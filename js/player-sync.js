@@ -189,11 +189,46 @@ window.PlayerSync = (() => {
     return isReady && player?.getDuration ? player.getDuration() : 0;
   }
 
+  function setVolume(vol) {
+    if (!isReady || !player) return;
+    const v = Math.max(0, Math.min(100, Number(vol)));
+    if (v === 0) {
+      player.mute?.();
+    } else {
+      if (player.isMuted?.()) {
+        player.unMute?.();
+        callbacks.onUnmuted();
+      }
+      player.setVolume?.(v);
+    }
+  }
+
+  function getVolume() {
+    if (!isReady || !player) return 100;
+    if (player.isMuted?.()) return 0;
+    return typeof player.getVolume === 'function' ? player.getVolume() : 100;
+  }
+
+  function toggleMute() {
+    if (!isReady || !player) return false;
+    if (player.isMuted?.()) {
+      player.unMute?.();
+      callbacks.onUnmuted();
+      return false;
+    } else {
+      player.mute?.();
+      return true;
+    }
+  }
+
   return {
     init,
     applyRemotePlayback,
     unmute,
     getCurrentTime,
     getDuration,
+    setVolume,
+    getVolume,
+    toggleMute,
   };
 })();

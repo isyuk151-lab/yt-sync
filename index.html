@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=6" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -110,6 +110,7 @@
           <button id="prevTrackBtn" class="btn btn-ghost" title="이전 곡">⏮ 이전</button>
           <button id="playPauseBtn" class="btn btn-primary" title="모두 재생/일시정지">▶ 재생</button>
           <button id="nextTrackBtn" class="btn btn-ghost" title="다음 곡">⏭ 다음</button>
+          <button id="shuffleBtn" class="btn btn-ghost" title="셔플 재생 켜기/끄기">🔀 셔플</button>
           <button id="resyncBtn" class="btn btn-ghost" title="방장과 시간 다시 맞추기">🔄 싱크</button>
           <button id="pipToggleBtn" class="btn btn-secondary" title="제목만 나오는 스포티파이식 얇은 미니바 PiP 열기">🗗 미니바 PiP</button>
         </div>
@@ -255,25 +256,39 @@
 
   <!-- 폴백용 화면 내 얇은 미니바 (Document PiP 미지원 브라우저용) -->
   <div id="fallbackPipBar" class="fallback-pip-bar hidden">
+    <div id="fallbackPipDrawer" class="fallback-pip-drawer hidden">
+      <div class="fallback-pip-search">
+        <input id="fallbackPipSearchInput" type="text" placeholder="유튜브 검색 후 바로 추가..." />
+        <button id="fallbackPipSearchBtn" class="btn btn-xs btn-primary">검색</button>
+      </div>
+      <ul id="fallbackPipSearchResults" class="fallback-pip-playlist hidden"></ul>
+      <ul id="fallbackPipPlaylist" class="fallback-pip-playlist"></ul>
+    </div>
     <div class="pip-progress-bg" id="fallbackPipProgressBg">
       <div class="pip-progress-fill" id="fallbackPipProgressFill"></div>
     </div>
     <div class="pip-content">
       <div class="pip-title" id="fallbackPipTitle">재생 중인 곡 없음</div>
+      <div class="pip-volume-wrap">
+        <button id="fallbackPipMuteBtn" class="pip-btn" title="음소거/해제">🔊</button>
+        <input id="fallbackPipVolume" class="pip-volume-slider" type="range" min="0" max="100" value="100" title="음량 조절" />
+      </div>
       <div class="pip-controls">
+        <button id="fallbackPipShuffle" class="pip-btn" title="셔플">🔀</button>
         <button id="fallbackPipPrev" class="pip-btn" title="이전 곡">⏮</button>
         <button id="fallbackPipPlay" class="pip-btn play" title="재생/일시정지">▶</button>
         <button id="fallbackPipNext" class="pip-btn" title="다음 곡">⏭</button>
+        <button id="fallbackPipListBtn" class="pip-btn" title="재생목록/검색 펼치기">▲</button>
         <button id="fallbackPipClose" class="pip-btn close" title="닫기">✕</button>
       </div>
     </div>
   </div>
 
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=4"></script>
-  <script src="js/youtube-api.js?v=4"></script>
-  <script src="js/sync-engine.js?v=4"></script>
-  <script src="js/player-sync.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <script src="config.js?v=6"></script>
+  <script src="js/youtube-api.js?v=6"></script>
+  <script src="js/sync-engine.js?v=6"></script>
+  <script src="js/player-sync.js?v=6"></script>
+  <script src="js/app.js?v=6"></script>
 </body>
 </html>

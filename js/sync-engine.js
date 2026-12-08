@@ -34,6 +34,7 @@ window.SyncEngine = (() => {
         videoId: null,
         state: 'idle', // 'idle' | 'playing' | 'paused'
         currentTime: 0,
+        shuffle: false,
         updatedAt: Date.now(),
         triggeredBy: '',
       },
@@ -284,6 +285,36 @@ window.SyncEngine = (() => {
         break;
       }
 
+      case 'MOVE_TRACK': {
+        const pl = roomState.playlists.find((p) => p.id === action.playlistId);
+        const from = action.fromIndex;
+        const to = action.toIndex;
+        if (!pl || from < 0 || from >= pl.tracks.length || to < 0 || to >= pl.tracks.length || from === to) {
+          return;
+        }
+        const [moved] = pl.tracks.splice(from, 1);
+        pl.tracks.splice(to, 0, moved);
+
+        if (roomState.playback.playlistId === pl.id) {
+          const cur = roomState.playback.trackIndex;
+          if (cur === from) {
+            roomState.playback.trackIndex = to;
+          } else if (from < cur && to >= cur) {
+            roomState.playback.trackIndex = cur - 1;
+          } else if (from > cur && to <= cur) {
+            roomState.playback.trackIndex = cur + 1;
+          }
+        }
+        logText = `↕ ${actor}님이 "${moved.title}" 순서를 변경했습니다.`;
+        break;
+      }
+
+      case 'TOGGLE_SHUFFLE': {
+        roomState.playback.shuffle = !roomState.playback.shuffle;
+        logText = `🔀 ${actor}님이 셔플을 ${roomState.playback.shuffle ? '켰습니다' : '껐습니다'}.`;
+        break;
+      }
+
       case 'PLAY_TRACK': {
         const pl = roomState.playlists.find((p) => p.id === action.playlistId);
         const track = pl?.tracks[action.trackIndex];
@@ -335,13 +366,21 @@ window.SyncEngine = (() => {
           || roomState.playlists.find((p) => p.id === roomState.activePlaylistId);
         if (!pl || pl.tracks.length === 0) return;
 
-        const delta = action.type === 'NEXT_TRACK' ? 1 : -1;
-        let nextIdx = roomState.playback.trackIndex + delta;
-        if (nextIdx >= pl.tracks.length) nextIdx = 0;
-        if (nextIdx < 0) nextIdx = pl.tracks.length - 1;
+        let nextIdx;
+        if (roomState.playback.shuffle && pl.tracks.length > 1) {
+          do {
+            nextIdx = Math.floor(Math.random() * pl.tracks.length);
+          } while (nextIdx === roomState.playback.trackIndex);
+        } else {
+          const delta = action.type === 'NEXT_TRACK' ? 1 : -1;
+          nextIdx = roomState.playback.trackIndex + delta;
+          if (nextIdx >= pl.tracks.length) nextIdx = 0;
+          if (nextIdx < 0) nextIdx = pl.tracks.length - 1;
+        }
 
         const track = pl.tracks[nextIdx];
         roomState.playback = {
+          ...roomState.playback,
           playlistId: pl.id,
           trackIndex: nextIdx,
           videoId: track.videoId,
@@ -350,7 +389,7 @@ window.SyncEngine = (() => {
           updatedAt: Date.now(),
           triggeredBy: actor,
         };
-        logText = `⏭ ${actor}님이 "${track.title}"(으)로 넘겼습니다.`;
+        logText = `${roomState.playback.shuffle ? '🔀' : '⏭'} ${actor}님이 "${track.title}"(으)로 넘겼습니다.`;
         break;
       }
 

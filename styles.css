@@ -1144,3 +1144,99 @@ select:focus {
 .pip-btn.play:hover {
   background: #1ed760;
 }
+
+/* Fallback PiP Volume & Expandable Playlist */
+.fallback-pip-bar {
+  width: min(360px, calc(100vw - 24px));
+}
+
+.pip-content {
+  padding: 7px 10px;
+  gap: 8px;
+}
+
+.pip-title {
+  font-size: 0.82rem;
+}
+
+.pip-volume-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pip-volume-slider {
+  width: 46px;
+  height: 4px;
+  accent-color: #1db954;
+  cursor: pointer;
+}
+
+.fallback-pip-playlist {
+  list-style: none;
+  max-height: 200px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fallback-pip-playlist li {
+  font-size: 0.78rem;
+  padding: 5px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-muted);
+}
+
+.fallback-pip-playlist li:hover {
+  background: var(--surface-hover);
+  color: #fff;
+}
+
+.fallback-pip-playlist li.active {
+  background: rgba(29, 185, 84, 0.16);
+  color: #1db954;
+  font-weight: 600;
+}
+
+/* Shuffle Active & Track Reordering */
+.btn.active-toggle,
+.pip-btn.active-toggle {
+  background: rgba(29, 185, 84, 0.2);
+  color: #1db954;
+  border-color: rgba(29, 185, 84, 0.5);
+}
+
+.track-item.dragging {
+  opacity: 0.45;
+}
+
+.track-item.drag-over {
+  border-color: #1db954;
+  background: rgba(29, 185, 84, 0.1);
+}
+
+.fallback-pip-drawer {
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+}
+
+.fallback-pip-search {
+  display: flex;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fallback-pip-search input {
+  padding: 5px 8px;
+  font-size: 0.78rem;
+}

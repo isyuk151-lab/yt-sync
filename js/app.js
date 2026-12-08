@@ -76,7 +76,9 @@
   const addVideoUrlBtn = $('addVideoUrlBtn');
   const ytSearchInput = $('ytSearchInput');
   const ytSearchBtn = $('ytSearchBtn');
+  const closeSearchBtn = $('closeSearchBtn');
   const searchResultsList = $('searchResultsList');
+  const playlistSection = document.querySelector('.playlist-section');
 
   const chartSourceSelect = $('chartSourceSelect');
   const loadChartBtn = $('loadChartBtn');
@@ -426,7 +428,18 @@
         $('tabUrl').classList.toggle('hidden', target !== 'url');
         $('tabSearch').classList.toggle('hidden', target !== 'search');
         $('tabCharts').classList.toggle('hidden', target !== 'charts');
+        if (target !== 'search') {
+          playlistSection?.classList.remove('searching');
+        } else if (!searchResultsList.classList.contains('hidden')) {
+          playlistSection?.classList.add('searching');
+        }
       });
+    });
+
+    closeSearchBtn.addEventListener('click', () => {
+      searchResultsList.classList.add('hidden');
+      closeSearchBtn.classList.add('hidden');
+      playlistSection?.classList.remove('searching');
     });
 
     // URL로 곡/재생목록 추가
@@ -553,6 +566,8 @@
     ytSearchBtn.textContent = '검색 중';
     searchResultsList.innerHTML = '';
     searchResultsList.classList.remove('hidden');
+    closeSearchBtn.classList.remove('hidden');
+    playlistSection?.classList.add('searching');
 
     try {
       const results = await window.YouTubeAPI.searchVideos(q);
@@ -844,6 +859,19 @@
               gap: 3px;
             }
             .pip-search-results.hidden { display: none; }
+            /* PiP에서 검색 결과 열렸을 때 플리를 잠시 줄이고 검색 결과를 크게 표시 */
+            body.searching .pip-search-box {
+              flex: 1;
+              min-height: 0;
+            }
+            body.searching .pip-search-results {
+              flex: 1;
+              max-height: none;
+            }
+            body.searching .playlist-drawer {
+              flex: 0 0 auto;
+              max-height: 54px;
+            }
             .pip-search-results li {
               font-size: 11.5px;
               padding: 4px 7px;
@@ -959,25 +987,27 @@
               .vol-slider { display: none; }
               .bar { padding: 0 6px; gap: 4px; }
             }
-            /* 가장 작게 줄였을 때: ⏮ ▶ ⏭ 3개 버튼만 남김 */
-            @media (max-width: 255px) {
+            /* 가장 작게 줄였을 때: ⏮ ▶ ⏭ 3개 버튼만 남기고 여백 최소화 */
+            @media (max-width: 260px) {
               .title,
               .volume-wrap,
               #docPipShuffle {
                 display: none;
               }
               .bar {
+                height: 38px;
                 justify-content: center;
-                padding: 0 4px;
+                padding: 0 2px;
+                gap: 0;
               }
               .controls {
-                width: 100%;
+                width: auto;
                 justify-content: center;
-                gap: 14px;
+                gap: 4px;
               }
               .controls button {
-                width: 34px;
-                height: 34px;
+                width: 32px;
+                height: 32px;
                 font-size: 16px;
               }
             }
@@ -989,6 +1019,7 @@
             <div class="pip-search-row">
               <input id="docPipSearchInput" type="text" placeholder="유튜브 검색 또는 링크 붙여넣기..." />
               <button id="docPipSearchBtn">검색</button>
+              <button id="docPipSearchClose" style="display:none;background:#2b3040;color:#cbd5e1;" title="검색 닫기">✕</button>
             </div>
             <ul id="docPipSearchResults" class="pip-search-results hidden"></ul>
           </div>
@@ -1013,14 +1044,20 @@
 
         const docSearchInput = doc.getElementById('docPipSearchInput');
         const docSearchBtn = doc.getElementById('docPipSearchBtn');
+        const docSearchClose = doc.getElementById('docPipSearchClose');
         const docSearchResults = doc.getElementById('docPipSearchResults');
         docSearchBtn.addEventListener('click', () =>
-          runPipSearch(docSearchInput, docSearchBtn, docSearchResults, doc)
+          runPipSearch(docSearchInput, docSearchBtn, docSearchResults, doc, docSearchClose)
         );
         docSearchInput.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
-            runPipSearch(docSearchInput, docSearchBtn, docSearchResults, doc);
+            runPipSearch(docSearchInput, docSearchBtn, docSearchResults, doc, docSearchClose);
           }
+        });
+        docSearchClose.addEventListener('click', () => {
+          docSearchResults.classList.add('hidden');
+          docSearchClose.style.display = 'none';
+          doc.body.classList.remove('searching');
         });
 
         doc.getElementById('docPipShuffle').addEventListener('click', () => {
@@ -1097,7 +1134,7 @@
     pipToggleBtn.textContent = '🗗 미니바 PiP';
   }
 
-  async function runPipSearch(inputEl, btnEl, resultsEl, targetDoc) {
+  async function runPipSearch(inputEl, btnEl, resultsEl, targetDoc, closeBtnEl = null) {
     const q = inputEl.value.trim();
     if (!q) return;
     const parsed = window.YouTubeAPI.parseYouTubeUrl(q);
@@ -1122,6 +1159,8 @@
     btnEl.disabled = true;
     btnEl.textContent = '...';
     resultsEl.classList.remove('hidden');
+    if (closeBtnEl) closeBtnEl.style.display = 'inline-block';
+    targetDoc.body?.classList?.add('searching');
     resultsEl.innerHTML = '<li>검색 중...</li>';
 
     try {

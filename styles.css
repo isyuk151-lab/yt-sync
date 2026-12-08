@@ -1240,3 +1240,28 @@ select:focus {
   padding: 5px 8px;
   font-size: 0.78rem;
 }
+
+/* Main Sidebar: 검색 결과 열렸을 때 플리 영역을 잠시 줄이고 검색 결과를 크게 표시 */
+.playlist-section.searching .add-track-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.playlist-section.searching #tabSearch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.playlist-section.searching .search-results {
+  flex: 1;
+  max-height: none;
+}
+
+.playlist-section.searching .track-list {
+  flex: 0 0 auto;
+  max-height: 115px;
+}

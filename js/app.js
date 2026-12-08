@@ -1363,11 +1363,33 @@
     danmakuOverlay.innerHTML = '';
   }
 
+  const USER_COLORS = [
+    '#60a5fa', // 파랑
+    '#34d399', // 에메랄드
+    '#fbbf24', // 노랑
+    '#f472b6', // 핑크
+    '#a78bfa', // 보라
+    '#22d3ee', // 시안
+    '#fb923c', // 주황
+    '#f87171', // 빨강
+    '#a3e635', // 라임
+  ];
+
+  function getUserColor(name) {
+    const str = String(name || '익명');
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    return USER_COLORS[hash % USER_COLORS.length];
+  }
+
   function spawnDanmaku(chat) {
     if (!danmakuEnabled || !danmakuOverlay || !chat?.text) return;
     const item = document.createElement('div');
     item.className = 'danmaku-item';
-    item.textContent = `${chat.sender}: ${chat.text}`;
+    item.textContent = chat.text;
+    item.style.color = getUserColor(chat.sender);
 
     // 영상 위 7개 레인에 번갈아 배치해 겹침 최소화
     const lanes = [8, 19, 30, 41, 52, 63, 74];
@@ -1400,9 +1422,10 @@
   function renderChatList(chats) {
     chatList.innerHTML = '';
     chats.forEach((c) => {
+      const color = getUserColor(c.sender);
       const li = document.createElement('li');
       li.className = 'chat-msg';
-      li.innerHTML = `<span class="sender">${escapeHtml(c.sender)}</span><span>${escapeHtml(c.text)}</span>`;
+      li.innerHTML = `<span class="sender" style="color:${color}">${escapeHtml(c.sender)}</span><span>${escapeHtml(c.text)}</span>`;
       chatList.appendChild(li);
     });
     chatList.scrollTop = chatList.scrollHeight;
@@ -1415,8 +1438,9 @@
     if (!ul) return;
     ul.innerHTML = '';
     chats.forEach((c) => {
+      const color = getUserColor(c.sender);
       const li = pipWindow.document.createElement('li');
-      li.innerHTML = `<span class="sender">${escapeHtml(c.sender)}</span><span>${escapeHtml(c.text)}</span>`;
+      li.innerHTML = `<span class="sender" style="color:${color}">${escapeHtml(c.sender)}</span><span>${escapeHtml(c.text)}</span>`;
       ul.appendChild(li);
     });
     ul.scrollTop = ul.scrollHeight;

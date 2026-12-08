@@ -1001,243 +1001,146 @@ select:focus {
   font-size: 0.85rem;
 }
 
-.btn-xs.active-toggle {
-  background: rgba(34, 197, 94, 0.22);
-  border-color: #22c55e;
-  color: #4ade80;
-}
-
-.chart-controls select {
-  min-width: 0;
-  padding: 7px 8px;
-  font-size: 0.82rem;
-}
-
-/* 음악만 듣기(게임 절전) 모드 */
-.player-wrapper.audio-only-mode {
-  aspect-ratio: auto;
-  height: 110px;
-}
-
-.player-wrapper.audio-only-mode #ytPlayer {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 160px;
-  height: 90px;
-  opacity: 0.01;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.player-wrapper.low-quality-mode #ytPlayer {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 256px;
-  height: 144px;
-  transform-origin: top left;
-}
-
-.audio-only-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(135deg, #161925 0%, #1e2436 100%);
+/* Seek Bar (유튜브식 재생바) */
+.seek-bar-container {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 16px;
-  gap: 4px;
-  z-index: 10;
+  gap: 12px;
 }
 
-.audio-only-icon {
-  font-size: 1.6rem;
-}
-
-.audio-only-title {
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: #4ade80;
-}
-
-.audio-only-sub {
-  font-size: 0.76rem;
+.time-label {
+  font-size: 0.78rem;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+  text-align: center;
 }
 
-.btn-sm.active-toggle {
-  background: rgba(34, 197, 94, 0.2);
-  border-color: #22c55e;
-  color: #4ade80;
+.seek-bar-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  background: var(--surface-2);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: height 0.12s;
 }
 
-/* 화면 내 작은 바형 PiP (폴백) */
-.mini-bar-pip {
+.seek-bar-track:hover {
+  height: 9px;
+}
+
+.seek-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: var(--primary);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.seek-bar-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%) scale(0);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  transition: transform 0.12s;
+}
+
+.seek-bar-track:hover .seek-bar-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* Fallback In-page Thin Spotify-style PiP Bar */
+.fallback-pip-bar {
   position: fixed;
   bottom: 16px;
-  right: 16px;
-  width: 270px;
-  z-index: 150;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.mini-bar-list {
-  list-style: none;
-  background: rgba(24, 27, 35, 0.96);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
-}
-
-.mini-bar-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  font-size: 0.78rem;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  background: var(--surface-2);
-}
-
-.mini-bar-item:hover {
-  background: var(--surface-hover);
-}
-
-.mini-bar-item.active {
-  background: rgba(255, 59, 92, 0.22);
-  color: #ff9eb0;
-  font-weight: 600;
-}
-
-.mini-bar-controls {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  background: rgba(24, 27, 35, 0.96);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 6px 10px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
-}
-
-.mini-bar-controls button {
-  background: var(--surface-2);
-  color: var(--text);
-  border-radius: 999px;
-  height: 32px;
-  font-size: 0.9rem;
-  display: grid;
-  place-items: center;
-}
-
-.mini-bar-controls button:hover {
-  background: var(--surface-hover);
-}
-
-/* 자동추가 필터 행 */
-.auto-queue-filter-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.76rem;
-  color: var(--text-muted);
-}
-
-.auto-queue-filter-row label {
-  white-space: nowrap;
-}
-
-.auto-queue-filter-row select {
-  padding: 4px 8px;
-  font-size: 0.78rem;
-}
-
-/* 더 작아진 미니바 PiP + 재생위치 슬라이더 */
-.mini-bar-pip {
-  width: 210px;
-}
-
-.mini-bar-wrap {
-  background: rgba(24, 27, 35, 0.96);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 24px));
+  background: rgba(20, 23, 31, 0.96);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 5px 8px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  z-index: 150;
+  overflow: hidden;
 }
 
-.mini-seek {
+.pip-progress-bg {
   width: 100%;
   height: 4px;
-  accent-color: var(--primary);
+  background: #2b3040;
   cursor: pointer;
 }
 
-.mini-bar-controls {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-  gap: 4px;
+.pip-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: #1db954;
+  transition: width 0.2s linear;
 }
 
-.mini-bar-controls button {
-  height: 24px;
-  font-size: 0.76rem;
+.pip-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
 }
 
-.mini-bar-title {
-  font-size: 0.72rem;
-  color: var(--text-muted);
+.pip-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 2px;
+  color: #fff;
 }
 
-.mini-bar-controls {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-/* 버튼식 노래 랭킹 / 자동추가 필터 */
-.filter-chip-grid {
+.pip-controls {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.filter-chip {
-  background: var(--surface);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 0.75rem;
-  font-weight: 600;
+.pip-btn {
+  background: transparent;
+  color: #cbd5e1;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
 }
 
-.filter-chip:hover {
-  background: var(--surface-hover);
-  color: var(--text);
+.pip-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
 }
 
-.filter-chip.active {
-  background: rgba(255, 59, 92, 0.2);
-  border-color: var(--primary);
-  color: #ff9eb0;
+.pip-btn.play {
+  background: #1db954;
+  color: #000;
+  font-weight: 700;
+}
+
+.pip-btn.play:hover {
+  background: #1ed760;
 }

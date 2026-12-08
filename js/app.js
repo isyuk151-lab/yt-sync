@@ -10,22 +10,10 @@
   const copyRoomLinkBtn = $('copyRoomLinkBtn');
   const leaveRoomBtn = $('leaveRoomBtn');
 
-  const openBarPipBtn = $('openBarPipBtn');
   const openDbSettingsBtn = $('openDbSettingsBtn');
   const dbSettingsModal = $('dbSettingsModal');
   const firebaseUrlInput = $('firebaseUrlInput');
   const saveDbSettingsBtn = $('saveDbSettingsBtn');
-
-  const miniBarPip = $('miniBarPip');
-  const miniBarTitle = $('miniBarTitle');
-  const miniSeekRange = $('miniSeekRange');
-  const miniPrevBtn = $('miniPrevBtn');
-  const miniPlayBtn = $('miniPlayBtn');
-  const miniNextBtn = $('miniNextBtn');
-
-  let pipWindow = null;
-  let isSeekingMini = false;
-  let isSeekingPip = false;
 
   const nicknameInput = $('nicknameInput');
   const createRoomBtn = $('createRoomBtn');
@@ -41,6 +29,26 @@
   const prevTrackBtn = $('prevTrackBtn');
   const nextTrackBtn = $('nextTrackBtn');
   const resyncBtn = $('resyncBtn');
+  const pipToggleBtn = $('pipToggleBtn');
+
+  const timeCurrent = $('timeCurrent');
+  const timeDuration = $('timeDuration');
+  const seekBarTrack = $('seekBarTrack');
+  const seekBarFill = $('seekBarFill');
+  const seekBarThumb = $('seekBarThumb');
+
+  const fallbackPipBar = $('fallbackPipBar');
+  const fallbackPipProgressBg = $('fallbackPipProgressBg');
+  const fallbackPipProgressFill = $('fallbackPipProgressFill');
+  const fallbackPipTitle = $('fallbackPipTitle');
+  const fallbackPipPrev = $('fallbackPipPrev');
+  const fallbackPipPlay = $('fallbackPipPlay');
+  const fallbackPipNext = $('fallbackPipNext');
+  const fallbackPipClose = $('fallbackPipClose');
+
+  let pipWindow = null;
+  let progressTimer = null;
+  let isSeekingDrag = false;
 
   const memberCount = $('memberCount');
   const membersList = $('membersList');
@@ -51,7 +59,6 @@
   const savePlaylistBtn = $('savePlaylistBtn');
   const openSavedPlaylistsBtn = $('openSavedPlaylistsBtn');
   const savedCountBadge = $('savedCountBadge');
-  const autoQueueBtn = $('autoQueueBtn');
   const deletePlaylistBtn = $('deletePlaylistBtn');
 
   const videoUrlInput = $('videoUrlInput');
@@ -60,7 +67,8 @@
   const ytSearchBtn = $('ytSearchBtn');
   const searchResultsList = $('searchResultsList');
 
-  const rankingFilterButtons = $('rankingFilterButtons');
+  const chartSourceSelect = $('chartSourceSelect');
+  const loadChartBtn = $('loadChartBtn');
   const chartList = $('chartList');
 
   const trackCountLabel = $('trackCountLabel');
@@ -199,48 +207,105 @@
     leaveRoomBtn.addEventListener('click', () => {
       window.SyncEngine.cleanup();
       window.PlayerSync.applyRemotePlayback(null);
+      stopProgressLoop();
+      closePip();
       partyView.classList.add('hidden');
       roomBadge.classList.add('hidden');
-      openBarPipBtn.classList.add('hidden');
-      miniBarPip.classList.add('hidden');
-      if (pipWindow && !pipWindow.closed) pipWindow.close();
       lobbyView.classList.remove('hidden');
       activityLog.innerHTML = '';
     });
 
-    // 작은 바형 PiP 열기 (Chrome/Edge Document PiP 우선, 미지원 시 화면 내 미니바)
-    openBarPipBtn.addEventListener('click', openBarPip);
+    // 유튜브식 재생바 클릭 / 드래그 탐색
+    function seekByClientX(clientX, trackEl) {
+      const duration = window.PlayerSync.getDuration();
+      if (!duration || duration <= 0) return;
+      const rect = trackEl.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const targetTime = ratio * duration;
+      const state = window.SyncEngine.getState();
+      if (!state.playback.videoId) return;
 
-    // 폴백 미니바 3버튼 + 재생위치 슬라이더 이벤트
-    miniPrevBtn.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' }));
-    miniNextBtn.addEventListener('click', handleNextTrack);
-    miniPlayBtn.addEventListener('click', toggleRoomPlayPause);
-    miniSeekRange.addEventListener('pointerdown', () => { isSeekingMini = true; });
-    miniSeekRange.addEventListener('change', () => {
-      const dur = window.PlayerSync.getDuration();
-      if (dur > 0) {
-        const target = (Number(miniSeekRange.value) / 100) * dur;
-        window.SyncEngine.dispatchAction({
-          type: 'SEEK',
-          currentTime: target,
-          state: window.SyncEngine.getState().playback.state,
-        });
-      }
-      isSeekingMini = false;
+      seekBarFill.style.width = `${ratio * 100}%`;
+      seekBarThumb.style.left = `${ratio * 100}%`;
+      timeCurrent.textContent = formatTime(targetTime);
+
+      window.SyncEngine.dispatchAction({
+        type: 'SEEK',
+        currentTime: targetTime,
+        state: state.playback.state === 'idle' ? 'playing' : state.playback.state,
+      });
+    }
+
+    seekBarTrack.addEventListener('pointerdown', (e) => {
+      isSeekingDrag = true;
+      seekBarTrack.setPointerCapture(e.pointerId);
+      seekByClientX(e.clientX, seekBarTrack);
     });
+
+    seekBarTrack.addEventListener('pointermove', (e) => {
+      if (!isSeekingDrag) return;
+      const duration = window.PlayerSync.getDuration();
+      if (!duration || duration <= 0) return;
+      const rect = seekBarTrack.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      seekBarFill.style.width = `${ratio * 100}%`;
+      seekBarThumb.style.left = `${ratio * 100}%`;
+      timeCurrent.textContent = formatTime(ratio * duration);
+    });
+
+    seekBarTrack.addEventListener('pointerup', (e) => {
+      if (!isSeekingDrag) return;
+      isSeekingDrag = false;
+      seekByClientX(e.clientX, seekBarTrack);
+    });
+
+    // 스포티파이식 얇은 미니바 PiP 토글
+    pipToggleBtn.addEventListener('click', togglePip);
+    fallbackPipPrev.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' }));
+    fallbackPipNext.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' }));
+    fallbackPipPlay.addEventListener('click', () => playPauseBtn.click());
+    fallbackPipClose.addEventListener('click', () => {
+      fallbackPipBar.classList.add('hidden');
+      pipToggleBtn.textContent = '🗗 미니바 PiP';
+    });
+    fallbackPipProgressBg.addEventListener('click', (e) => seekByClientX(e.clientX, fallbackPipProgressBg));
 
     // 플레이어 컨트롤
     unmuteBanner.addEventListener('click', () => {
       window.PlayerSync.unmute();
     });
 
-    playPauseBtn.addEventListener('click', toggleRoomPlayPause);
+    playPauseBtn.addEventListener('click', () => {
+      const state = window.SyncEngine.getState();
+      if (!state.playback.videoId) {
+        const activePl = getActivePlaylist(state);
+        if (activePl && activePl.tracks.length > 0) {
+          window.SyncEngine.dispatchAction({
+            type: 'PLAY_TRACK',
+            playlistId: activePl.id,
+            trackIndex: 0,
+          });
+        } else {
+          showToast('플레이리스트에 먼저 곡을 추가해주세요.');
+        }
+        return;
+      }
+
+      const nextPlayState = state.playback.state === 'playing' ? 'paused' : 'playing';
+      window.SyncEngine.dispatchAction({
+        type: 'SET_PLAYBACK',
+        state: nextPlayState,
+        currentTime: window.PlayerSync.getCurrentTime(),
+      });
+    });
 
     prevTrackBtn.addEventListener('click', () => {
       window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' });
     });
 
-    nextTrackBtn.addEventListener('click', handleNextTrack);
+    nextTrackBtn.addEventListener('click', () => {
+      window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' });
+    });
 
     resyncBtn.addEventListener('click', () => {
       const state = window.SyncEngine.getState();
@@ -317,11 +382,6 @@
       await renderSavedPlaylistsModal();
     });
 
-    // 마지막 곡 끝날 시 자동 추가 토글
-    autoQueueBtn.addEventListener('click', () => {
-      window.SyncEngine.dispatchAction({ type: 'TOGGLE_AUTO_QUEUE' });
-    });
-
     // 추가 탭 전환 (링크 / 검색 / 노래 랭킹)
     document.querySelectorAll('.add-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
@@ -331,9 +391,6 @@
         $('tabUrl').classList.toggle('hidden', target !== 'url');
         $('tabSearch').classList.toggle('hidden', target !== 'search');
         $('tabCharts').classList.toggle('hidden', target !== 'charts');
-        if (target === 'charts' && chartList.classList.contains('hidden')) {
-          handleLoadChart(window.SyncEngine.getState().autoQueueFilter || 'kr_all');
-        }
       });
     });
 
@@ -349,17 +406,8 @@
       if (e.key === 'Enter') handleSearch();
     });
 
-    // 노래 랭킹 + 자동추가 필터 버튼 클릭
-    rankingFilterButtons.querySelectorAll('.filter-chip').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const filter = btn.dataset.filter;
-        window.SyncEngine.dispatchAction({
-          type: 'SET_AUTO_QUEUE_FILTER',
-          filter,
-        });
-        handleLoadChart(filter);
-      });
-    });
+    // 노래 랭킹 차트 불러오기
+    loadChartBtn.addEventListener('click', handleLoadChart);
   }
 
   async function renderSavedPlaylistsModal() {
@@ -514,12 +562,15 @@
     }
   }
 
-  async function handleLoadChart(filter = 'kr_all') {
+  async function handleLoadChart() {
+    const region = chartSourceSelect.value;
+    loadChartBtn.disabled = true;
+    loadChartBtn.textContent = '불러오는 중';
     chartList.classList.remove('hidden');
-    chartList.innerHTML = '<li class="muted" style="padding:8px;">외부 랭킹을 불러오는 중...</li>';
+    chartList.innerHTML = '<li class="muted" style="padding:8px;">실시간 차트를 불러오는 중...</li>';
 
     try {
-      const songs = await window.YouTubeAPI.fetchTopChart(filter);
+      const songs = await window.YouTubeAPI.fetchTopChart(region);
       chartList.innerHTML = '';
       songs.forEach((song) => {
         const li = document.createElement('li');
@@ -540,7 +591,7 @@
           addBtn.disabled = true;
           addBtn.textContent = '찾는 중';
           try {
-            const results = await window.YouTubeAPI.searchVideos(query, { singleSongOnly: true });
+            const results = await window.YouTubeAPI.searchVideos(query);
             if (results.length > 0) {
               const state = window.SyncEngine.getState();
               window.SyncEngine.dispatchAction({
@@ -571,6 +622,9 @@
       });
     } catch (err) {
       chartList.innerHTML = `<li class="muted" style="padding:8px;">차트 로딩 실패: ${escapeHtml(err.message)}</li>`;
+    } finally {
+      loadChartBtn.disabled = false;
+      loadChartBtn.textContent = '불러오기';
     }
   }
 
@@ -580,9 +634,9 @@
         roomCodeDisplay.textContent = `방 코드: ${code}`;
         connectionDot.className = 'status-dot ' + (status === 'connected' ? 'connected' : 'error');
       },
-      onStateChange: (state) => {
+      onStateChange: (state, meta) => {
         renderRoomState(state);
-        window.PlayerSync.applyRemotePlayback(state.playback);
+        window.PlayerSync.applyRemotePlayback(state.playback, meta?.reason);
       },
       onLog: (text) => {
         appendLog(text);
@@ -600,16 +654,7 @@
           currentTime,
         });
       },
-      onTrackEnded: async () => {
-        const state = window.SyncEngine.getState();
-        const pl = state.playlists.find((p) => p.id === state.playback.playlistId);
-        const isLastTrack = pl && state.playback.trackIndex >= pl.tracks.length - 1;
-
-        if (isLastTrack && state.autoQueue) {
-          const added = await triggerAutoAddNextTrack();
-          if (added) return;
-        }
-
+      onTrackEnded: () => {
         if (window.SyncEngine.getIsHost()) {
           window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' });
         }
@@ -627,195 +672,227 @@
     lobbyView.classList.add('hidden');
     partyView.classList.remove('hidden');
     roomBadge.classList.remove('hidden');
-    openBarPipBtn.classList.remove('hidden');
     roomCodeDisplay.textContent = `방 코드: ${code}`;
+    startProgressLoop();
   }
 
-  function toggleRoomPlayPause() {
+  function formatTime(sec) {
+    if (!sec || !isFinite(sec) || sec < 0) return '0:00';
+    const total = Math.floor(sec);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
+  }
+
+  function startProgressLoop() {
+    stopProgressLoop();
+    progressTimer = setInterval(updateProgressUI, 250);
+  }
+
+  function stopProgressLoop() {
+    if (progressTimer) {
+      clearInterval(progressTimer);
+      progressTimer = null;
+    }
+  }
+
+  function updateProgressUI() {
+    if (isSeekingDrag) return;
     const state = window.SyncEngine.getState();
-    if (!state.playback.videoId) {
-      const activePl = getActivePlaylist(state);
-      if (activePl && activePl.tracks.length > 0) {
-        window.SyncEngine.dispatchAction({
-          type: 'PLAY_TRACK',
-          playlistId: activePl.id,
-          trackIndex: 0,
-        });
-      } else {
-        showToast('플레이리스트에 먼저 곡을 추가해주세요.');
-      }
+    const hasVideo = Boolean(state.playback.videoId);
+    const duration = hasVideo ? window.PlayerSync.getDuration() : 0;
+    const current = hasVideo ? window.PlayerSync.getCurrentTime() : 0;
+    const pct = duration > 0 ? Math.min(100, Math.max(0, (current / duration) * 100)) : 0;
+
+    timeCurrent.textContent = formatTime(current);
+    timeDuration.textContent = formatTime(duration);
+    seekBarFill.style.width = `${pct}%`;
+    seekBarThumb.style.left = `${pct}%`;
+
+    fallbackPipProgressFill.style.width = `${pct}%`;
+    if (pipWindow && !pipWindow.closed) {
+      const pipFill = pipWindow.document.getElementById('docPipProgressFill');
+      if (pipFill) pipFill.style.width = `${pct}%`;
+    }
+  }
+
+  async function togglePip() {
+    // 1) 이미 열려 있으면 닫기
+    if (pipWindow && !pipWindow.closed) {
+      closePip();
+      return;
+    }
+    if (!fallbackPipBar.classList.contains('hidden')) {
+      fallbackPipBar.classList.add('hidden');
+      pipToggleBtn.textContent = '🗗 미니바 PiP';
       return;
     }
 
-    const nextPlayState = state.playback.state === 'playing' ? 'paused' : 'playing';
-    window.SyncEngine.dispatchAction({
-      type: 'SET_PLAYBACK',
-      state: nextPlayState,
-      currentTime: window.PlayerSync.getCurrentTime(),
-    });
-  }
-
-  function getCurrentTrackTitle(state) {
-    const pb = state.playback;
-    if (!pb || !pb.videoId) return '재생 중인 영상 없음';
-    const pl = state.playlists.find((p) => p.id === pb.playlistId);
-    return pl?.tracks?.[pb.trackIndex]?.title || `YouTube (${pb.videoId})`;
-  }
-
-  function renderMiniBarState(state) {
-    miniPlayBtn.textContent = state.playback.state === 'playing' ? '⏸' : '▶';
-    miniBarTitle.textContent = getCurrentTrackTitle(state);
-  }
-
-  // 외부 랭킹에서 단일 곡을 골라 자동 추가 (1시간짜리 모음집 제외)
-  async function triggerAutoAddNextTrack() {
-    const state = window.SyncEngine.getState();
-    const pl =
-      state.playlists.find((p) => p.id === state.playback.playlistId) || getActivePlaylist(state);
-    if (!pl) return false;
-
-    const currentTrack = pl.tracks[state.playback.trackIndex];
-    const forTrackKey = `${pl.id}:${state.playback.trackIndex}:${currentTrack?.videoId || ''}`;
-    const existingIds = new Set(pl.tracks.map((t) => t.videoId));
-    const existingTitles = new Set(pl.tracks.map((t) => (t.title || '').toLowerCase()));
-    const filter = state.autoQueueFilter || 'kr_all';
-
-    try {
-      const chartSongs = await window.YouTubeAPI.fetchTopChart(filter);
-      const freshSongs = chartSongs.filter(
-        (s) => ![...existingTitles].some((t) => t.includes(s.title.toLowerCase()))
-      );
-      const pool = freshSongs.length > 0 ? freshSongs : chartSongs;
-      const pickedSong = pool[Math.floor(Math.random() * Math.min(pool.length, 25))];
-      if (!pickedSong) return false;
-
-      const query = `${pickedSong.artist} ${pickedSong.title}`;
-      const candidates = await window.YouTubeAPI.searchVideos(query, { singleSongOnly: true });
-      const nextTrack = candidates.find((c) => !existingIds.has(c.videoId)) || candidates[0];
-      if (nextTrack) {
-        window.SyncEngine.dispatchAction({
-          type: 'ADD_AND_PLAY',
-          playlistId: pl.id,
-          track: nextTrack,
-          forTrackKey,
+    // 2) Chrome/Edge Document Picture-in-Picture API 지원 시 (화면 최상단 얇은 바)
+    if ('documentPictureInPicture' in window) {
+      try {
+        pipWindow = await window.documentPictureInPicture.requestWindow({
+          width: 460,
+          height: 68,
         });
-        return true;
+
+        const doc = pipWindow.document;
+        doc.head.innerHTML = `
+          <meta charset="UTF-8" />
+          <title>YT Sync Mini Bar</title>
+          <style>
+            * { box-sizing: border-box; margin: 0; padding: 0; }
+            body {
+              font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+              background: #14171f;
+              color: #fff;
+              height: 100vh;
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              overflow: hidden;
+              user-select: none;
+            }
+            .progress-bg {
+              width: 100%;
+              height: 5px;
+              background: #2b3040;
+              cursor: pointer;
+              flex-shrink: 0;
+            }
+            .progress-fill {
+              width: 0%;
+              height: 100%;
+              background: #1db954;
+              transition: width 0.2s linear;
+            }
+            .bar {
+              flex: 1;
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 10px;
+              padding: 0 12px;
+            }
+            .title {
+              flex: 1;
+              min-width: 0;
+              font-size: 13px;
+              font-weight: 600;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+            }
+            .controls {
+              display: flex;
+              align-items: center;
+              gap: 6px;
+              flex-shrink: 0;
+            }
+            button {
+              border: none;
+              background: transparent;
+              color: #cbd5e1;
+              width: 28px;
+              height: 28px;
+              border-radius: 50%;
+              cursor: pointer;
+              font-size: 13px;
+              display: grid;
+              place-items: center;
+            }
+            button:hover { background: rgba(255,255,255,0.12); color: #fff; }
+            button.play { background: #1db954; color: #000; font-weight: 700; }
+            button.play:hover { background: #1ed760; }
+          </style>
+        `;
+
+        doc.body.innerHTML = `
+          <div class="progress-bg" id="docPipProgressBg">
+            <div class="progress-fill" id="docPipProgressFill"></div>
+          </div>
+          <div class="bar">
+            <div class="title" id="docPipTitle">재생 중인 곡 없음</div>
+            <div class="controls">
+              <button id="docPipPrev" title="이전 곡">⏮</button>
+              <button id="docPipPlay" class="play" title="재생/일시정지">▶</button>
+              <button id="docPipNext" title="다음 곡">⏭</button>
+            </div>
+          </div>
+        `;
+
+        doc.getElementById('docPipPrev').addEventListener('click', () => {
+          window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' });
+        });
+        doc.getElementById('docPipPlay').addEventListener('click', () => {
+          playPauseBtn.click();
+        });
+        doc.getElementById('docPipNext').addEventListener('click', () => {
+          window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' });
+        });
+        doc.getElementById('docPipProgressBg').addEventListener('click', (e) => {
+          const duration = window.PlayerSync.getDuration();
+          if (!duration || duration <= 0) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const state = window.SyncEngine.getState();
+          if (!state.playback.videoId) return;
+          window.SyncEngine.dispatchAction({
+            type: 'SEEK',
+            currentTime: ratio * duration,
+            state: state.playback.state === 'idle' ? 'playing' : state.playback.state,
+          });
+        });
+
+        pipWindow.addEventListener('pagehide', () => {
+          pipWindow = null;
+          pipToggleBtn.textContent = '🗗 미니바 PiP';
+        });
+
+        pipToggleBtn.textContent = '✕ 미니바 닫기';
+        syncPipContent(window.SyncEngine.getState());
+        updateProgressUI();
+        return;
+      } catch (err) {
+        console.warn('Document PiP 실패, 폴백 바 사용:', err);
       }
-    } catch {
-      // 랭킹/검색 실패 시 false 반환
     }
-    return false;
+
+    // 3) 미지원 브라우저 폴백: 화면 하단 얇은 미니바
+    fallbackPipBar.classList.remove('hidden');
+    pipToggleBtn.textContent = '✕ 미니바 닫기';
+    syncPipContent(window.SyncEngine.getState());
+    updateProgressUI();
   }
 
-  async function handleNextTrack() {
-    const state = window.SyncEngine.getState();
-    const pl =
-      state.playlists.find((p) => p.id === state.playback.playlistId) || getActivePlaylist(state);
-    const isLastTrack = pl && pl.tracks.length > 0 && state.playback.trackIndex >= pl.tracks.length - 1;
-
-    if (isLastTrack) {
-      showToast('마지막 곡이라 다음 추천 곡을 자동 추가하는 중...');
-      const added = await triggerAutoAddNextTrack();
-      if (added) return;
-    }
-    window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' });
-  }
-
-  async function openBarPip() {
-    if (!('documentPictureInPicture' in window)) {
-      miniBarPip.classList.toggle('hidden');
-      renderMiniBarState(window.SyncEngine.getState());
-      showToast('이 브라우저는 외부 PiP 창을 지원하지 않아 화면 내 미니바로 열었습니다.');
-      return;
-    }
-
+  function closePip() {
     if (pipWindow && !pipWindow.closed) {
       pipWindow.close();
-      return;
     }
-
-    pipWindow = await window.documentPictureInPicture.requestWindow({
-      width: 210,
-      height: 70,
-    });
-
-    const doc = pipWindow.document;
-    doc.body.style.cssText =
-      'margin:0;padding:5px 7px;background:#12141c;color:#f1f3f8;font-family:sans-serif;display:flex;flex-direction:column;justify-content:flex-end;height:100vh;box-sizing:border-box;gap:4px;overflow:hidden;';
-
-    const style = doc.createElement('style');
-    style.textContent = `
-      .title { font-size:11px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:0 2px; }
-      .seek { width:100%; height:4px; accent-color:#ff3b5c; cursor:pointer; margin:0; }
-      .bar { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; }
-      button { background:#222632; color:#fff; border:1px solid #2e3444; border-radius:999px; height:24px; font-size:11px; cursor:pointer; padding:0; }
-      button:hover { background:#2f3546; }
-    `;
-    doc.head.appendChild(style);
-
-    const titleEl = doc.createElement('div');
-    titleEl.id = 'pTitle';
-    titleEl.className = 'title';
-    titleEl.textContent = '재생 중인 영상 없음';
-
-    const seekEl = doc.createElement('input');
-    seekEl.id = 'pSeek';
-    seekEl.type = 'range';
-    seekEl.min = '0';
-    seekEl.max = '100';
-    seekEl.value = '0';
-    seekEl.className = 'seek';
-    seekEl.title = '재생 위치 조절';
-
-    const barEl = doc.createElement('div');
-    barEl.className = 'bar';
-    barEl.innerHTML = `
-      <button id="pPrev" title="되돌리기">⏮</button>
-      <button id="pPlay" title="정지/재생">▶</button>
-      <button id="pNext" title="다음곡">⏭</button>
-    `;
-
-    doc.body.appendChild(titleEl);
-    doc.body.appendChild(seekEl);
-    doc.body.appendChild(barEl);
-
-    doc.getElementById('pPrev').addEventListener('click', () =>
-      window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' })
-    );
-    doc.getElementById('pPlay').addEventListener('click', toggleRoomPlayPause);
-    doc.getElementById('pNext').addEventListener('click', handleNextTrack);
-
-    seekEl.addEventListener('pointerdown', () => { isSeekingPip = true; });
-    seekEl.addEventListener('change', () => {
-      const dur = window.PlayerSync.getDuration();
-      if (dur > 0) {
-        const target = (Number(seekEl.value) / 100) * dur;
-        window.SyncEngine.dispatchAction({
-          type: 'SEEK',
-          currentTime: target,
-          state: window.SyncEngine.getState().playback.state,
-        });
-      }
-      isSeekingPip = false;
-    });
-
-    pipWindow.addEventListener('pagehide', () => {
-      pipWindow = null;
-    });
-
-    renderPipWindowState(window.SyncEngine.getState());
+    pipWindow = null;
+    fallbackPipBar.classList.add('hidden');
+    pipToggleBtn.textContent = '🗗 미니바 PiP';
   }
 
-  function renderPipWindowState(state) {
-    if (!pipWindow || pipWindow.closed) return;
-    const doc = pipWindow.document;
-    const playBtn = doc.getElementById('pPlay');
-    const titleEl = doc.getElementById('pTitle');
-    if (playBtn) {
-      playBtn.textContent = state.playback.state === 'playing' ? '⏸' : '▶';
+  function syncPipContent(state) {
+    const pb = state.playback;
+    let titleText = '재생 중인 곡 없음';
+    if (pb.videoId) {
+      const playingPl = state.playlists.find((p) => p.id === pb.playlistId);
+      const currentTrack = playingPl?.tracks[pb.trackIndex];
+      titleText = currentTrack ? currentTrack.title : `YouTube (${pb.videoId})`;
     }
-    if (titleEl) {
-      titleEl.textContent = getCurrentTrackTitle(state);
+    const isPlaying = pb.state === 'playing';
+    const playIcon = isPlaying ? '⏸' : '▶';
+
+    fallbackPipTitle.textContent = titleText;
+    fallbackPipPlay.textContent = playIcon;
+
+    if (pipWindow && !pipWindow.closed) {
+      const docTitle = pipWindow.document.getElementById('docPipTitle');
+      const docPlay = pipWindow.document.getElementById('docPipPlay');
+      if (docTitle) docTitle.textContent = titleText;
+      if (docPlay) docPlay.textContent = playIcon;
     }
   }
 
@@ -826,14 +903,6 @@
   }
 
   function renderRoomState(state) {
-    // 0. 자동 추가 토글 & 버튼식 필터 상태
-    autoQueueBtn.textContent = `✨ 자동 추가: ${state.autoQueue ? 'ON' : 'OFF'}`;
-    autoQueueBtn.classList.toggle('active-toggle', Boolean(state.autoQueue));
-    const currentFilter = state.autoQueueFilter || 'kr_all';
-    rankingFilterButtons.querySelectorAll('.filter-chip').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.filter === currentFilter);
-    });
-
     // 1. 플레이리스트 드롭다운
     playlistSelect.innerHTML = '';
     state.playlists.forEach((pl) => {
@@ -925,8 +994,8 @@
       membersList.appendChild(li);
     });
 
-    renderMiniBarState(state);
-    renderPipWindowState(state);
+    // 5. PiP 미니바 제목/상태 동기화
+    syncPipContent(state);
   }
 
   function appendLog(text) {
@@ -944,21 +1013,6 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   }
-
-  // PiP / 미니바 재생 위치 슬라이더 1초마다 동기화
-  setInterval(() => {
-    const dur = window.PlayerSync.getDuration();
-    const cur = window.PlayerSync.getCurrentTime();
-    const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
-
-    if (!isSeekingMini && !miniBarPip.classList.contains('hidden')) {
-      miniSeekRange.value = String(pct);
-    }
-    if (!isSeekingPip && pipWindow && !pipWindow.closed) {
-      const pSeek = pipWindow.document.getElementById('pSeek');
-      if (pSeek) pSeek.value = String(pct);
-    }
-  }, 1000);
 
   init();
 })();

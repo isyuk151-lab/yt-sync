@@ -105,7 +105,7 @@ window.PlayerSync = (() => {
     }
   }
 
-  function applyRemotePlayback(playback) {
+  function applyRemotePlayback(playback, reason = 'SYNC') {
     if (!playback || !playback.videoId) {
       currentVideoId = null;
       if (isReady && player?.stopVideo) {
@@ -137,9 +137,10 @@ window.PlayerSync = (() => {
       return;
     }
 
-    // 같은 영상일 때는 시간 오차가 1.8초 이상일 때만 seek
+    // 같은 영상일 때는 시간 오차가 임계값(SEEK 시 0.5초, 일반 동기화 1.8초) 이상일 때만 seek
     const currentPos = player.getCurrentTime ? player.getCurrentTime() : 0;
-    if (Math.abs(currentPos - targetTime) > 1.8) {
+    const threshold = reason === 'SEEK' ? 0.5 : 1.8;
+    if (Math.abs(currentPos - targetTime) > threshold) {
       player.seekTo(targetTime, true);
     }
 

@@ -1,4 +1,4 @@
-// 로그인 없이 동작하는 YouTube 유틸리티, 고속 병렬 검색, 재생목록 추출, 차트 및 저장소 모듈
+// 로그인 없이 동작하는 YouTube 유틸리티, 재생목록 추출, 검색, 차트 및 저장소 모듈
 window.YouTubeAPI = (() => {
   const PIPED_INSTANCES = [
     'https://pipedapi.kavin.rocks',
@@ -13,12 +13,8 @@ window.YouTubeAPI = (() => {
     'https://yewtu.be',
   ];
 
-  const searchCache = new Map();
-  const chartCache = new Map();
   let extractorPlayer = null;
   let extractorReady = false;
-  let currentExtractorResolve = null;
-  let currentExtractorReject = null;
 
   // URL에서 videoId 또는 playlistId 추출
   function parseYouTubeUrl(input) {
@@ -44,6 +40,7 @@ window.YouTubeAPI = (() => {
         videoId = url.pathname.split('/embed/')[1]?.split('/')[0];
       }
 
+      // list= 파라미터가 있고 playlist 페이지이거나 재생목록 의도일 때
       if (listId && (!videoId || url.pathname.includes('/playlist'))) {
         return { type: 'playlist', listId };
       }
@@ -59,7 +56,7 @@ window.YouTubeAPI = (() => {
     return null;
   }
 
-  // 공식 YouTube oEmbed로 영상 제목/썸네일 조회
+  // 공식 YouTube oEmbed로 영상 제목/썸네일 조회 (CORS 허용, 로그인 불필요)
   async function fetchVideoMetadata(videoId) {
     const fallback = {
       videoId,
@@ -86,7 +83,7 @@ window.YouTubeAPI = (() => {
     }
   }
 
-  // 숨김 YT.Player를 이용한 재생목록 ID 추출 (폴백용)
+  // 숨김 YT.Player를 이용해 API 키 없이 공개/일부공개 유튜브 재생목록 곡 목록 추출
   function extractPlaylistIds(listId) {
     return new Promise((resolve, reject) => {
       if (!window.YT || !window.YT.Player) {
@@ -100,7 +97,31 @@ window.YouTubeAPI = (() => {
           settled = true;
           reject(new Error('재생목록을 불러오는 데 시간이 초과되었습니다. 비공개 재생목록이 아닌지 확인해주세요.'));
         }
-      }, 10000);
+      }, 12000);
+
+      function runCue() {
+        extractorPlayer.cuePlaylist({ list: listId, listType: 'playlist' });
+      }
+
+      if (extractorPlayer && extractorReady) {
+        // 기존 인스턴스 재사용 시 이벤트 핸들러 갱신
+        currentExtractorResolve = (ids) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            resolve(ids);
+          }
+        };
+        currentExtractorReject = (err) => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timeout);
+            reject(err);
+          }
+        };
+        runCue();
+        return;
+      }
 
       currentExtractorResolve = (ids) => {
         if (!settled) {
@@ -116,11 +137,6 @@ window.YouTubeAPI = (() => {
           reject(err);
         }
       };
-
-      if (extractorPlayer && extractorReady) {
-        extractorPlayer.cuePlaylist({ list: listId, listType: 'playlist' });
-        return;
-      }
 
       const originParam =
         window.location.origin && window.location.origin.startsWith('http')
@@ -138,7 +154,7 @@ window.YouTubeAPI = (() => {
             if (iframe) {
               iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
             }
-            extractorPlayer.cuePlaylist({ list: listId, listType: 'playlist' });
+            runCue();
           },
           onStateChange: (e) => {
             if (e.data === window.YT.PlayerState.CUED) {
@@ -158,7 +174,24 @@ window.YouTubeAPI = (() => {
     });
   }
 
-  async function fetchWithTimeout(url, ms = 3500) {
+  let currentExtractorResolve = null;
+  let currentExtractorReject = null;
+
+  async function fetchPlaylistTracks(listId) {
+    const ids = await extractPlaylistIds(listId);
+    const limited = ids.slice(0, 50); // 빠른 로딩을 위해 최대 50곡
+    const tracks = [];
+    const batchSize = 8;
+
+    for (let i = 0; i < limited.length; i += batchSize) {
+      const chunk = limited.slice(i, i + batchSize);
+      const metas = await Promise.all(chunk.map((id) => fetchVideoMetadata(id)));
+      tracks.push(...metas);
+    }
+    return tracks;
+  }
+
+  async function fetchWithTimeout(url, ms = 4500) {
     const controller = new AbortController();
     const id = setTimeout(() => controller.abort(), ms);
     try {
@@ -170,224 +203,75 @@ window.YouTubeAPI = (() => {
     }
   }
 
-  // 고속 재생목록 가져오기: 1) 미러 서버 병렬 레이스(1회 요청) -> 2) YT.Player 폴백
-  async function fetchPlaylistTracks(listId) {
-    const mirrorPromises = [
-      ...PIPED_INSTANCES.map(async (base) => {
-        const data = await fetchWithTimeout(`${base}/playlists/${encodeURIComponent(listId)}`, 3500);
-        const tracks = (data.relatedStreams || [])
-          .filter((it) => it.url && it.url.includes('v='))
-          .slice(0, 50)
-          .map((it) => {
-            const videoId = it.url.split('v=')[1]?.split('&')[0];
-            return {
-              videoId,
-              title: it.title || `YouTube (${videoId})`,
-              channelTitle: it.uploaderName || '',
-              thumbnail: it.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
-            };
-          });
-        if (tracks.length === 0) throw new Error('empty');
-        return tracks;
-      }),
-      ...INVIDIOUS_INSTANCES.map(async (base) => {
-        const data = await fetchWithTimeout(`${base}/api/v1/playlists/${encodeURIComponent(listId)}`, 3500);
-        const tracks = (data.videos || [])
-          .filter((it) => it.videoId)
-          .slice(0, 50)
-          .map((it) => ({
-            videoId: it.videoId,
-            title: it.title || `YouTube (${it.videoId})`,
-            channelTitle: it.author || '',
-            thumbnail: `https://i.ytimg.com/vi/${it.videoId}/mqdefault.jpg`,
-          }));
-        if (tracks.length === 0) throw new Error('empty');
-        return tracks;
-      }),
-    ];
-
-    try {
-      return await Promise.any(mirrorPromises);
-    } catch {
-      // 미러 실패 시 공식 IFrame API + 병렬 oEmbed 폴백
-      const ids = await extractPlaylistIds(listId);
-      const limited = ids.slice(0, 50);
-      const tracks = [];
-      const batchSize = 20;
-      for (let i = 0; i < limited.length; i += batchSize) {
-        const chunk = limited.slice(i, i + batchSize);
-        const metas = await Promise.all(chunk.map((id) => fetchVideoMetadata(id)));
-        tracks.push(...metas);
-      }
-      return tracks;
-    }
-  }
-
-  const MIX_BLOCK_REGEX = /(1시간|2시간|3시간|모음|연속\s*듣기|연속\s*재생|플레이리스트|playlist|full\s*album|megamix|\b\d+\s*hour)/i;
-
-  function filterSingleSongs(items) {
-    const clean = items.filter((it) => {
-      if (it.duration && it.duration > 600) return false;
-      if (MIX_BLOCK_REGEX.test(it.title || '')) return false;
-      return true;
-    });
-    return clean.length > 0 ? clean : items;
-  }
-
-  // 고속 병렬 유튜브 검색 (모든 미러 동시 요청 후 가장 빠른 응답 채택 + 캐시)
-  async function searchVideos(query, { singleSongOnly = false } = {}) {
-    const key = `${query.trim().toLowerCase()}::${singleSongOnly ? 'single' : 'all'}`;
-    if (searchCache.has(key)) {
-      return searchCache.get(key);
-    }
-
-    const searchTasks = [
-      ...PIPED_INSTANCES.map(async (base) => {
+  // 로그인 없는 유튜브 검색 (Piped / Invidious 공개 API 다중 폴백)
+  async function searchVideos(query) {
+    for (const base of PIPED_INSTANCES) {
+      try {
         const data = await fetchWithTimeout(
           `${base}/search?q=${encodeURIComponent(query)}&filter=videos`,
-          3500
+          4000
         );
         const items = (data.items || [])
           .filter((it) => it.url && it.url.includes('v='))
-          .slice(0, 15)
+          .slice(0, 10)
           .map((it) => {
             const videoId = it.url.split('v=')[1]?.split('&')[0];
             return {
               videoId,
               title: it.title || '제목 없음',
               channelTitle: it.uploaderName || '',
-              duration: Number(it.duration) || 0,
               thumbnail: it.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
             };
           });
-        if (items.length === 0) throw new Error('empty');
-        return items;
-      }),
-      ...INVIDIOUS_INSTANCES.map(async (base) => {
+        if (items.length > 0) return items;
+      } catch {
+        // 다음 인스턴스 시도
+      }
+    }
+
+    for (const base of INVIDIOUS_INSTANCES) {
+      try {
         const data = await fetchWithTimeout(
           `${base}/api/v1/search?q=${encodeURIComponent(query)}&type=video`,
-          3500
+          4000
         );
         const items = (Array.isArray(data) ? data : [])
           .filter((it) => it.videoId)
-          .slice(0, 15)
+          .slice(0, 10)
           .map((it) => ({
             videoId: it.videoId,
             title: it.title || '제목 없음',
             channelTitle: it.author || '',
-            duration: Number(it.lengthSeconds) || 0,
             thumbnail: `https://i.ytimg.com/vi/${it.videoId}/mqdefault.jpg`,
           }));
-        if (items.length === 0) throw new Error('empty');
-        return items;
-      }),
-    ];
-
-    try {
-      const raw = await Promise.any(searchTasks);
-      const results = (singleSongOnly ? filterSingleSongs(raw) : raw).slice(0, 10);
-      searchCache.set(key, results);
-      return results;
-    } catch {
-      throw new Error('SEARCH_UNAVAILABLE');
+        if (items.length > 0) return items;
+      } catch {
+        // 다음 인스턴스 시도
+      }
     }
+
+    throw new Error('SEARCH_UNAVAILABLE');
   }
 
-  // CORS 우회용 JSONP 헬퍼 (한국 차트/검색 안정화)
-  function jsonp(url, timeoutMs = 6000) {
-    return new Promise((resolve, reject) => {
-      const cbName = '__ytp_cb_' + Math.random().toString(36).slice(2);
-      const script = document.createElement('script');
-      let done = false;
+  // Apple/iTunes 공식 RSS 차트 (CORS 허용, 실시간 인기 랭킹)
+  async function fetchTopChart(region = 'kr') {
+    const res = await fetch(`https://itunes.apple.com/${region}/rss/topsongs/limit=50/json`);
+    if (!res.ok) throw new Error('차트 데이터를 불러오지 못했습니다.');
+    const data = await res.json();
+    const entries = data?.feed?.entry || [];
 
-      const timer = setTimeout(() => {
-        if (!done) {
-          done = true;
-          cleanup();
-          reject(new Error('응답 시간이 초과되었습니다.'));
-        }
-      }, timeoutMs);
-
-      function cleanup() {
-        clearTimeout(timer);
-        delete window[cbName];
-        script.remove();
-      }
-
-      window[cbName] = (data) => {
-        if (!done) {
-          done = true;
-          cleanup();
-          resolve(data);
-        }
+    return entries.map((entry, idx) => {
+      const title = entry['im:name']?.label || '';
+      const artist = entry['im:artist']?.label || '';
+      const images = entry['im:image'] || [];
+      const thumbnail = images[images.length - 1]?.label || '';
+      return {
+        rank: idx + 1,
+        title,
+        artist,
+        thumbnail,
       };
-
-      script.onerror = () => {
-        if (!done) {
-          done = true;
-          cleanup();
-          reject(new Error('네트워크 요청에 실패했습니다.'));
-        }
-      };
-
-      const sep = url.includes('?') ? '&' : '?';
-      script.src = `${url}${sep}callback=${cbName}`;
-      document.head.appendChild(script);
     });
-  }
-
-  const RANKING_FILTERS = {
-    kr_all: { country: 'kr', term: '인기 가요' },
-    kr_kpop: { country: 'kr', term: 'k-pop' },
-    kr_ballad: { country: 'kr', term: '발라드' },
-    kr_hiphop: { country: 'kr', term: '힙합' },
-    kr_rnb: { country: 'kr', term: 'r&b' },
-    kr_ost: { country: 'kr', term: 'ost' },
-    us_pop: { country: 'us', term: 'pop hits' },
-    jp_jpop: { country: 'jp', term: 'j-pop' },
-  };
-
-  // 한국 포함 모든 국가가 동일한 외부 랭킹(iTunes Search JSONP + Deezer 폴백) 방식으로 단일 곡 랭킹 집계
-  async function fetchTopChart(filter = 'kr_all') {
-    if (chartCache.has(filter)) {
-      return chartCache.get(filter);
-    }
-
-    const cfg = RANKING_FILTERS[filter] || RANKING_FILTERS.kr_all;
-    try {
-      const data = await jsonp(
-        `https://itunes.apple.com/search?term=${encodeURIComponent(
-          cfg.term
-        )}&country=${encodeURIComponent(cfg.country)}&entity=song&limit=50`
-      );
-      const items = data?.results || [];
-      if (items.length > 0) {
-        const mapped = items.map((item, idx) => ({
-          rank: idx + 1,
-          title: item.trackName || '',
-          artist: item.artistName || '',
-          thumbnail: item.artworkUrl100 || item.artworkUrl60 || '',
-        }));
-        chartCache.set(filter, mapped);
-        return mapped;
-      }
-    } catch {
-      // 폴백: Deezer 차트 JSONP
-    }
-
-    const dz = await jsonp('https://api.deezer.com/chart/0/tracks?limit=50&output=jsonp');
-    const tracks = dz?.data || [];
-    if (tracks.length === 0) {
-      throw new Error('랭킹 목록을 불러오지 못했습니다.');
-    }
-    const mapped = tracks.map((t, idx) => ({
-      rank: idx + 1,
-      title: t.title || '',
-      artist: t.artist?.name || '',
-      thumbnail: t.album?.cover_medium || t.album?.cover_small || '',
-    }));
-    chartCache.set(filter, mapped);
-    return mapped;
   }
 
   return {

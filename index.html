@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=4" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -29,7 +29,6 @@
     </div>
 
     <div class="topbar-right">
-      <button id="openBarPipBtn" class="btn btn-ghost btn-sm hidden" title="항상 위 작은 바형 리모컨 열기">🗗 바형 PiP</button>
       <button id="openDbSettingsBtn" class="btn btn-ghost btn-sm" title="클라우드 저장소 설정 (선택)">☁ 서버 저장 설정</button>
     </div>
   </header>
@@ -90,6 +89,16 @@
         </button>
       </div>
 
+      <!-- 유튜브식 클릭 재생바 -->
+      <div class="seek-bar-container" id="seekBarContainer">
+        <span id="timeCurrent" class="time-label">0:00</span>
+        <div id="seekBarTrack" class="seek-bar-track" title="클릭한 위치로 이동 (방 전체 동기화)">
+          <div id="seekBarFill" class="seek-bar-fill"></div>
+          <div id="seekBarThumb" class="seek-bar-thumb"></div>
+        </div>
+        <span id="timeDuration" class="time-label">0:00</span>
+      </div>
+
       <!-- 현재 재생 바 -->
       <div class="now-playing-bar">
         <div class="now-playing-info">
@@ -101,7 +110,8 @@
           <button id="prevTrackBtn" class="btn btn-ghost" title="이전 곡">⏮ 이전</button>
           <button id="playPauseBtn" class="btn btn-primary" title="모두 재생/일시정지">▶ 재생</button>
           <button id="nextTrackBtn" class="btn btn-ghost" title="다음 곡">⏭ 다음</button>
-          <button id="resyncBtn" class="btn btn-ghost" title="방장과 시간 다시 맞추기">🔄 싱크 맞추기</button>
+          <button id="resyncBtn" class="btn btn-ghost" title="방장과 시간 다시 맞추기">🔄 싱크</button>
+          <button id="pipToggleBtn" class="btn btn-secondary" title="제목만 나오는 스포티파이식 얇은 미니바 PiP 열기">🗗 미니바 PiP</button>
         </div>
       </div>
 
@@ -133,7 +143,6 @@
         <div class="playlist-sub-actions">
           <button id="savePlaylistBtn" class="btn btn-xs btn-primary" title="현재 플리를 저장 목록에 보관">💾 플리 저장</button>
           <button id="openSavedPlaylistsBtn" class="btn btn-xs btn-ghost" title="저장된 플리 중 선택해서 불러오기">📂 저장된 플리 (<span id="savedCountBadge">0</span>)</button>
-          <button id="autoQueueBtn" class="btn btn-xs btn-ghost" title="마지막 곡이 끝나면 외부 랭킹에서 단일 곡을 자동 추가">✨ 자동 추가: OFF</button>
           <button id="deletePlaylistBtn" class="btn btn-xs btn-ghost danger" title="현재 플리 삭제">🗑 삭제</button>
         </div>
       </div>
@@ -164,17 +173,15 @@
           <ul id="searchResultsList" class="search-results hidden"></ul>
         </div>
 
-        <!-- 탭 3: 외부 노래 랭킹 & 자동추가 필터 버튼 -->
+        <!-- 탭 3: 다른 사이트 노래 랭킹 참고 -->
         <div id="tabCharts" class="add-tab-content hidden">
-          <div id="rankingFilterButtons" class="filter-chip-grid">
-            <button class="filter-chip active" data-filter="kr_all">🇰🇷 한국 전체</button>
-            <button class="filter-chip" data-filter="kr_kpop">🇰🇷 K-Pop</button>
-            <button class="filter-chip" data-filter="kr_ballad">🇰🇷 발라드</button>
-            <button class="filter-chip" data-filter="kr_hiphop">🇰🇷 힙합·랩</button>
-            <button class="filter-chip" data-filter="kr_rnb">🇰🇷 R&B·인디</button>
-            <button class="filter-chip" data-filter="kr_ost">🇰🇷 OST</button>
-            <button class="filter-chip" data-filter="us_pop">🇺🇸 팝·글로벌</button>
-            <button class="filter-chip" data-filter="jp_jpop">🇯🇵 J-Pop</button>
+          <div class="chart-controls">
+            <select id="chartSourceSelect" class="chart-select">
+              <option value="kr">🇰🇷 국내 실시간 인기 TOP 50 (Apple/iTunes)</option>
+              <option value="us">🇺🇸 글로벌 인기 TOP 50 (Apple/iTunes)</option>
+              <option value="jp">🇯🇵 일본 인기 TOP 50 (Apple/iTunes)</option>
+            </select>
+            <button id="loadChartBtn" class="btn btn-secondary btn-sm">불러오기</button>
           </div>
           <div class="external-chart-links">
             <a href="https://www.melon.com/chart/index.htm" target="_blank" rel="noopener">멜론 TOP100 ↗</a>
@@ -243,27 +250,30 @@
     <div id="ytPlaylistExtractor"></div>
   </div>
 
-  <!-- 브라우저 내장 폴백용 작은 바형 PiP (Document PiP 미지원 브라우저용) -->
-  <div id="miniBarPip" class="mini-bar-pip hidden">
-    <div class="mini-bar-wrap">
-      <div id="miniBarTitle" class="mini-bar-title">재생 중인 영상 없음</div>
-      <input id="miniSeekRange" class="mini-seek" type="range" min="0" max="100" value="0" title="재생 위치 조절" />
-      <div class="mini-bar-controls">
-        <button id="miniPrevBtn" title="되돌리기 (이전 곡)">⏮</button>
-        <button id="miniPlayBtn" title="재생 / 정지">▶</button>
-        <button id="miniNextBtn" title="다음 곡">⏭</button>
+  <!-- 토스트 알림 -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- 폴백용 화면 내 얇은 미니바 (Document PiP 미지원 브라우저용) -->
+  <div id="fallbackPipBar" class="fallback-pip-bar hidden">
+    <div class="pip-progress-bg" id="fallbackPipProgressBg">
+      <div class="pip-progress-fill" id="fallbackPipProgressFill"></div>
+    </div>
+    <div class="pip-content">
+      <div class="pip-title" id="fallbackPipTitle">재생 중인 곡 없음</div>
+      <div class="pip-controls">
+        <button id="fallbackPipPrev" class="pip-btn" title="이전 곡">⏮</button>
+        <button id="fallbackPipPlay" class="pip-btn play" title="재생/일시정지">▶</button>
+        <button id="fallbackPipNext" class="pip-btn" title="다음 곡">⏭</button>
+        <button id="fallbackPipClose" class="pip-btn close" title="닫기">✕</button>
       </div>
     </div>
   </div>
 
-  <!-- 토스트 알림 -->
-  <div id="toastContainer" class="toast-container"></div>
-
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=9"></script>
-  <script src="js/youtube-api.js?v=9"></script>
-  <script src="js/sync-engine.js?v=9"></script>
-  <script src="js/player-sync.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="config.js?v=4"></script>
+  <script src="js/youtube-api.js?v=4"></script>
+  <script src="js/sync-engine.js?v=4"></script>
+  <script src="js/player-sync.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
 </body>
 </html>

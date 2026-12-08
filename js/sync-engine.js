@@ -29,7 +29,7 @@ window.SyncEngine = (() => {
       ],
       activePlaylistId: 'pl-default',
       autoQueue: false,
-      autoQueueFilter: 'related',
+      autoQueueFilter: 'kr_all',
       lastAutoAddedForKey: '',
       playback: {
         playlistId: 'pl-default',

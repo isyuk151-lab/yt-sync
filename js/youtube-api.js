@@ -14,6 +14,7 @@ window.YouTubeAPI = (() => {
   ];
 
   const searchCache = new Map();
+  const chartCache = new Map();
   let extractorPlayer = null;
   let extractorReady = false;
   let currentExtractorResolve = null;
@@ -222,9 +223,20 @@ window.YouTubeAPI = (() => {
     }
   }
 
+  const MIX_BLOCK_REGEX = /(1시간|2시간|3시간|모음|연속\s*듣기|연속\s*재생|플레이리스트|playlist|full\s*album|megamix|\b\d+\s*hour)/i;
+
+  function filterSingleSongs(items) {
+    const clean = items.filter((it) => {
+      if (it.duration && it.duration > 600) return false;
+      if (MIX_BLOCK_REGEX.test(it.title || '')) return false;
+      return true;
+    });
+    return clean.length > 0 ? clean : items;
+  }
+
   // 고속 병렬 유튜브 검색 (모든 미러 동시 요청 후 가장 빠른 응답 채택 + 캐시)
-  async function searchVideos(query) {
-    const key = query.trim().toLowerCase();
+  async function searchVideos(query, { singleSongOnly = false } = {}) {
+    const key = `${query.trim().toLowerCase()}::${singleSongOnly ? 'single' : 'all'}`;
     if (searchCache.has(key)) {
       return searchCache.get(key);
     }
@@ -237,13 +249,14 @@ window.YouTubeAPI = (() => {
         );
         const items = (data.items || [])
           .filter((it) => it.url && it.url.includes('v='))
-          .slice(0, 10)
+          .slice(0, 15)
           .map((it) => {
             const videoId = it.url.split('v=')[1]?.split('&')[0];
             return {
               videoId,
               title: it.title || '제목 없음',
               channelTitle: it.uploaderName || '',
+              duration: Number(it.duration) || 0,
               thumbnail: it.thumbnail || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
             };
           });
@@ -257,11 +270,12 @@ window.YouTubeAPI = (() => {
         );
         const items = (Array.isArray(data) ? data : [])
           .filter((it) => it.videoId)
-          .slice(0, 10)
+          .slice(0, 15)
           .map((it) => ({
             videoId: it.videoId,
             title: it.title || '제목 없음',
             channelTitle: it.author || '',
+            duration: Number(it.lengthSeconds) || 0,
             thumbnail: `https://i.ytimg.com/vi/${it.videoId}/mqdefault.jpg`,
           }));
         if (items.length === 0) throw new Error('empty');
@@ -270,7 +284,8 @@ window.YouTubeAPI = (() => {
     ];
 
     try {
-      const results = await Promise.any(searchTasks);
+      const raw = await Promise.any(searchTasks);
+      const results = (singleSongOnly ? filterSingleSongs(raw) : raw).slice(0, 10);
       searchCache.set(key, results);
       return results;
     } catch {
@@ -321,23 +336,43 @@ window.YouTubeAPI = (() => {
     });
   }
 
-  // 실시간 한국 인기 노래 랭킹 조회 (JSONP로 CORS 차단 없이 안정 작동)
-  async function fetchTopChart() {
+  const RANKING_FILTERS = {
+    kr_all: { country: 'kr', term: '인기 가요' },
+    kr_kpop: { country: 'kr', term: 'k-pop' },
+    kr_ballad: { country: 'kr', term: '발라드' },
+    kr_hiphop: { country: 'kr', term: '힙합' },
+    kr_rnb: { country: 'kr', term: 'r&b' },
+    kr_ost: { country: 'kr', term: 'ost' },
+    us_pop: { country: 'us', term: 'pop hits' },
+    jp_jpop: { country: 'jp', term: 'j-pop' },
+  };
+
+  // 한국 포함 모든 국가가 동일한 외부 랭킹(iTunes Search JSONP + Deezer 폴백) 방식으로 단일 곡 랭킹 집계
+  async function fetchTopChart(filter = 'kr_all') {
+    if (chartCache.has(filter)) {
+      return chartCache.get(filter);
+    }
+
+    const cfg = RANKING_FILTERS[filter] || RANKING_FILTERS.kr_all;
     try {
       const data = await jsonp(
-        'https://itunes.apple.com/search?term=k-pop&country=kr&entity=song&limit=50'
+        `https://itunes.apple.com/search?term=${encodeURIComponent(
+          cfg.term
+        )}&country=${encodeURIComponent(cfg.country)}&entity=song&limit=50`
       );
       const items = data?.results || [];
       if (items.length > 0) {
-        return items.map((item, idx) => ({
+        const mapped = items.map((item, idx) => ({
           rank: idx + 1,
           title: item.trackName || '',
           artist: item.artistName || '',
           thumbnail: item.artworkUrl100 || item.artworkUrl60 || '',
         }));
+        chartCache.set(filter, mapped);
+        return mapped;
       }
     } catch {
-      // 폴백: Deezer 글로벌 차트 JSONP
+      // 폴백: Deezer 차트 JSONP
     }
 
     const dz = await jsonp('https://api.deezer.com/chart/0/tracks?limit=50&output=jsonp');
@@ -345,12 +380,14 @@ window.YouTubeAPI = (() => {
     if (tracks.length === 0) {
       throw new Error('랭킹 목록을 불러오지 못했습니다.');
     }
-    return tracks.map((t, idx) => ({
+    const mapped = tracks.map((t, idx) => ({
       rank: idx + 1,
       title: t.title || '',
       artist: t.artist?.name || '',
       thumbnail: t.album?.cover_medium || t.album?.cover_small || '',
     }));
+    chartCache.set(filter, mapped);
+    return mapped;
   }
 
   return {

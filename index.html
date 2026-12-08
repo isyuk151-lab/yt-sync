@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=9" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -30,8 +30,6 @@
 
     <div class="topbar-right">
       <button id="openBarPipBtn" class="btn btn-ghost btn-sm hidden" title="항상 위 작은 바형 리모컨 열기">🗗 바형 PiP</button>
-      <button id="audioOnlyBtn" class="btn btn-ghost btn-sm hidden" title="영상 숨기고 음악만 재생 (게임 시 사양 절약)">🎧 음악만</button>
-      <button id="lowQualityBtn" class="btn btn-ghost btn-sm hidden" title="음질은 유지하고 화질만 144p로 낮춤">📉 저화질</button>
       <button id="openDbSettingsBtn" class="btn btn-ghost btn-sm" title="클라우드 저장소 설정 (선택)">☁ 서버 저장 설정</button>
     </div>
   </header>
@@ -80,12 +78,6 @@
     <section class="player-section">
       <div class="player-wrapper">
         <div id="ytPlayer"></div>
-        <!-- 음악만 듣기 모드 오버레이 -->
-        <div id="audioOnlyOverlay" class="audio-only-overlay hidden">
-          <div class="audio-only-icon">🎧</div>
-          <p class="audio-only-title">음악만 듣기 모드 (게임 절전 중)</p>
-          <p class="audio-only-sub">영상을 끄고 최저 화질로 전환해 GPU/CPU 사용량을 최소화합니다. 음질은 그대로 유지됩니다.</p>
-        </div>
         <!-- 아직 재생 중인 영상이 없을 때 -->
         <div id="playerPlaceholder" class="player-placeholder">
           <div class="placeholder-icon">🎵</div>
@@ -141,22 +133,8 @@
         <div class="playlist-sub-actions">
           <button id="savePlaylistBtn" class="btn btn-xs btn-primary" title="현재 플리를 저장 목록에 보관">💾 플리 저장</button>
           <button id="openSavedPlaylistsBtn" class="btn btn-xs btn-ghost" title="저장된 플리 중 선택해서 불러오기">📂 저장된 플리 (<span id="savedCountBadge">0</span>)</button>
-          <button id="autoQueueBtn" class="btn btn-xs btn-ghost" title="마지막 곡이 끝나면 자동 추가해 이어 재생">✨ 자동 추가: OFF</button>
+          <button id="autoQueueBtn" class="btn btn-xs btn-ghost" title="마지막 곡이 끝나면 외부 랭킹에서 단일 곡을 자동 추가">✨ 자동 추가: OFF</button>
           <button id="deletePlaylistBtn" class="btn btn-xs btn-ghost danger" title="현재 플리 삭제">🗑 삭제</button>
-        </div>
-        <div class="auto-queue-filter-row">
-          <label for="autoQueueFilterSelect">자동추가 필터</label>
-          <select id="autoQueueFilterSelect" aria-label="자동추가 장르 필터">
-            <option value="related">현재 곡 분위기 (자동)</option>
-            <option value="kr_kpop">🇰🇷 한국 K-Pop</option>
-            <option value="kr_ballad">🇰🇷 한국 발라드</option>
-            <option value="kr_hiphop">🇰🇷 한국 힙합·랩</option>
-            <option value="kr_rnb">🇰🇷 한국 인디·R&B</option>
-            <option value="kr_ost">🇰🇷 드라마 OST</option>
-            <option value="us_pop">🇺🇸 팝·글로벌</option>
-            <option value="jp_jpop">🇯🇵 J-Pop·애니</option>
-            <option value="bgm_game">🎮 게임·노동요 BGM</option>
-          </select>
         </div>
       </div>
 
@@ -186,10 +164,17 @@
           <ul id="searchResultsList" class="search-results hidden"></ul>
         </div>
 
-        <!-- 탭 3: 다른 사이트 노래 랭킹 참고 -->
+        <!-- 탭 3: 외부 노래 랭킹 & 자동추가 필터 버튼 -->
         <div id="tabCharts" class="add-tab-content hidden">
-          <div class="chart-controls">
-            <button id="loadChartBtn" class="btn btn-secondary btn-sm btn-full">🔥 실시간 인기 노래 랭킹 불러오기</button>
+          <div id="rankingFilterButtons" class="filter-chip-grid">
+            <button class="filter-chip active" data-filter="kr_all">🇰🇷 한국 전체</button>
+            <button class="filter-chip" data-filter="kr_kpop">🇰🇷 K-Pop</button>
+            <button class="filter-chip" data-filter="kr_ballad">🇰🇷 발라드</button>
+            <button class="filter-chip" data-filter="kr_hiphop">🇰🇷 힙합·랩</button>
+            <button class="filter-chip" data-filter="kr_rnb">🇰🇷 R&B·인디</button>
+            <button class="filter-chip" data-filter="kr_ost">🇰🇷 OST</button>
+            <button class="filter-chip" data-filter="us_pop">🇺🇸 팝·글로벌</button>
+            <button class="filter-chip" data-filter="jp_jpop">🇯🇵 J-Pop</button>
           </div>
           <div class="external-chart-links">
             <a href="https://www.melon.com/chart/index.htm" target="_blank" rel="noopener">멜론 TOP100 ↗</a>
@@ -260,14 +245,13 @@
 
   <!-- 브라우저 내장 폴백용 작은 바형 PiP (Document PiP 미지원 브라우저용) -->
   <div id="miniBarPip" class="mini-bar-pip hidden">
-    <ul id="miniBarList" class="mini-bar-list hidden"></ul>
     <div class="mini-bar-wrap">
+      <div id="miniBarTitle" class="mini-bar-title">재생 중인 영상 없음</div>
       <input id="miniSeekRange" class="mini-seek" type="range" min="0" max="100" value="0" title="재생 위치 조절" />
       <div class="mini-bar-controls">
         <button id="miniPrevBtn" title="되돌리기 (이전 곡)">⏮</button>
         <button id="miniPlayBtn" title="재생 / 정지">▶</button>
         <button id="miniNextBtn" title="다음 곡">⏭</button>
-        <button id="miniToggleListBtn" title="목록 펼치기 (3줄)">▲</button>
       </div>
     </div>
   </div>
@@ -276,10 +260,10 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=7"></script>
-  <script src="js/youtube-api.js?v=7"></script>
-  <script src="js/sync-engine.js?v=7"></script>
-  <script src="js/player-sync.js?v=7"></script>
-  <script src="js/app.js?v=7"></script>
+  <script src="config.js?v=9"></script>
+  <script src="js/youtube-api.js?v=9"></script>
+  <script src="js/sync-engine.js?v=9"></script>
+  <script src="js/player-sync.js?v=9"></script>
+  <script src="js/app.js?v=9"></script>
 </body>
 </html>

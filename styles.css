@@ -1200,3 +1200,44 @@ select:focus {
   height: 24px;
   font-size: 0.76rem;
 }
+
+.mini-bar-title {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 2px;
+}
+
+.mini-bar-controls {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* 버튼식 노래 랭킹 / 자동추가 필터 */
+.filter-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.filter-chip {
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.filter-chip:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.filter-chip.active {
+  background: rgba(255, 59, 92, 0.2);
+  border-color: var(--primary);
+  color: #ff9eb0;
+}

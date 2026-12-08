@@ -8,7 +8,6 @@ window.PlayerSync = (() => {
   // 원격 동기화 적용 중 로컬 onStateChange 에코 방지용 가드
   let suppressLocalEventsUntil = 0;
   let autoplayCheckTimer = null;
-  let lowQualityMode = false;
 
   const callbacks = {
     onLocalPlayPause: () => {},
@@ -98,9 +97,6 @@ window.PlayerSync = (() => {
     }
 
     if (event.data === YTState.PLAYING) {
-      if (lowQualityMode && player?.setPlaybackQuality) {
-        try { player.setPlaybackQuality('tiny'); } catch {}
-      }
       const time = player.getCurrentTime ? player.getCurrentTime() : 0;
       callbacks.onLocalPlayPause('playing', time);
     } else if (event.data === YTState.PAUSED) {
@@ -192,21 +188,11 @@ window.PlayerSync = (() => {
     return isReady && player?.getDuration ? player.getDuration() : 0;
   }
 
-  function setLowQualityMode(enabled) {
-    lowQualityMode = Boolean(enabled);
-    if (isReady && player?.setPlaybackQuality) {
-      try {
-        player.setPlaybackQuality(lowQualityMode ? 'tiny' : 'default');
-      } catch {}
-    }
-  }
-
   return {
     init,
     applyRemotePlayback,
     unmute,
     getCurrentTime,
     getDuration,
-    setLowQualityMode,
   };
 })();

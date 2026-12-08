@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=12" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -77,6 +77,8 @@
     <section class="player-section">
       <div class="player-wrapper">
         <div id="ytPlayer"></div>
+        <!-- 날아가는 코멘트(탄막) 오버레이 -->
+        <div id="danmakuOverlay" class="danmaku-overlay"></div>
         <!-- 아직 재생 중인 영상이 없을 때 -->
         <div id="playerPlaceholder" class="player-placeholder">
           <div class="placeholder-icon">🎵</div>
@@ -87,6 +89,16 @@
         <button id="unmuteBanner" class="unmute-banner hidden">
           🔇 브라우저 자동재생 제한으로 음소거 재생 중입니다 — 클릭해서 소리 켜기
         </button>
+      </div>
+
+      <!-- 유튜브식 클릭 재생바 -->
+      <div class="seek-bar-container" id="seekBarContainer">
+        <span id="timeCurrent" class="time-label">0:00</span>
+        <div id="seekBarTrack" class="seek-bar-track" title="클릭한 위치로 이동 (방 전체 동기화)">
+          <div id="seekBarFill" class="seek-bar-fill"></div>
+          <div id="seekBarThumb" class="seek-bar-thumb"></div>
+        </div>
+        <span id="timeDuration" class="time-label">0:00</span>
       </div>
 
       <!-- 현재 재생 바 -->
@@ -100,17 +112,31 @@
           <button id="prevTrackBtn" class="btn btn-ghost" title="이전 곡">⏮ 이전</button>
           <button id="playPauseBtn" class="btn btn-primary" title="모두 재생/일시정지">▶ 재생</button>
           <button id="nextTrackBtn" class="btn btn-ghost" title="다음 곡">⏭ 다음</button>
-          <button id="resyncBtn" class="btn btn-ghost" title="방장과 시간 다시 맞추기">🔄 싱크 맞추기</button>
+          <button id="shuffleBtn" class="btn btn-ghost" title="셔플 재생 켜기/끄기">🔀 셔플</button>
+          <button id="resyncBtn" class="btn btn-ghost" title="방장과 시간 다시 맞추기">🔄 싱크</button>
+          <button id="pipToggleBtn" class="btn btn-secondary" title="제목만 나오는 스포티파이식 얇은 미니바 PiP 열기">🗗 미니바 PiP</button>
         </div>
       </div>
 
-      <!-- 접속 중인 친구 목록 & 활동 로그 -->
+      <!-- 접속 중인 친구 목록 & 채팅(날아가는 코멘트) & 활동 로그 -->
       <div class="bottom-panels">
         <div class="panel members-panel">
           <div class="panel-header">
             <h3>함께 듣는 친구 (<span id="memberCount">1</span>)</h3>
           </div>
           <ul id="membersList" class="members-list"></ul>
+        </div>
+
+        <div class="panel chat-panel">
+          <div class="panel-header chat-panel-header">
+            <h3>채팅 &amp; 날아가는 코멘트</h3>
+            <button id="danmakuToggleBtn" class="btn-icon-sm" title="영상 위 코멘트 표시 켜기/끄기">💬 탄막 ON</button>
+          </div>
+          <ul id="chatList" class="chat-list"></ul>
+          <div class="chat-input-row">
+            <input id="chatInput" type="text" placeholder="메시지 입력 (영상 위로 날아갑니다)..." maxlength="120" />
+            <button id="chatSendBtn" class="btn btn-primary btn-sm">전송</button>
+          </div>
         </div>
 
         <div class="panel log-panel">
@@ -158,6 +184,7 @@
           <div class="input-row">
             <input id="ytSearchInput" type="text" placeholder="노래 제목이나 가수 검색 (로그인 불필요)" />
             <button id="ytSearchBtn" class="btn btn-primary btn-sm">검색</button>
+            <button id="closeSearchBtn" class="btn btn-ghost btn-sm hidden" title="검색 결과 닫기">✕</button>
           </div>
           <ul id="searchResultsList" class="search-results hidden"></ul>
         </div>
@@ -242,11 +269,40 @@
   <!-- 토스트 알림 -->
   <div id="toastContainer" class="toast-container"></div>
 
+  <!-- 폴백용 화면 내 얇은 미니바 (Document PiP 미지원 브라우저용) -->
+  <div id="fallbackPipBar" class="fallback-pip-bar hidden">
+    <div id="fallbackPipDrawer" class="fallback-pip-drawer hidden">
+      <div class="fallback-pip-search">
+        <input id="fallbackPipSearchInput" type="text" placeholder="유튜브 검색 후 바로 추가..." />
+        <button id="fallbackPipSearchBtn" class="btn btn-xs btn-primary">검색</button>
+      </div>
+      <ul id="fallbackPipSearchResults" class="fallback-pip-playlist hidden"></ul>
+      <ul id="fallbackPipPlaylist" class="fallback-pip-playlist"></ul>
+    </div>
+    <div class="pip-progress-bg" id="fallbackPipProgressBg">
+      <div class="pip-progress-fill" id="fallbackPipProgressFill"></div>
+    </div>
+    <div class="pip-content">
+      <div class="pip-title" id="fallbackPipTitle">재생 중인 곡 없음</div>
+      <div class="pip-volume-wrap">
+        <button id="fallbackPipMuteBtn" class="pip-btn" title="음소거/해제">🔊</button>
+        <input id="fallbackPipVolume" class="pip-volume-slider" type="range" min="0" max="100" value="100" title="음량 조절" />
+      </div>
+      <div class="pip-controls">
+        <button id="fallbackPipPrev" class="pip-btn" title="이전 곡">⏮</button>
+        <button id="fallbackPipPlay" class="pip-btn play" title="재생/일시정지">▶</button>
+        <button id="fallbackPipNext" class="pip-btn" title="다음 곡">⏭</button>
+        <button id="fallbackPipListBtn" class="pip-btn" title="재생목록/검색 펼치기">▲</button>
+        <button id="fallbackPipClose" class="pip-btn close" title="닫기">✕</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=3"></script>
-  <script src="js/youtube-api.js?v=3"></script>
-  <script src="js/sync-engine.js?v=3"></script>
-  <script src="js/player-sync.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
+  <script src="config.js?v=12"></script>
+  <script src="js/youtube-api.js?v=12"></script>
+  <script src="js/sync-engine.js?v=12"></script>
+  <script src="js/player-sync.js?v=12"></script>
+  <script src="js/app.js?v=12"></script>
 </body>
 </html>

@@ -16,6 +16,8 @@ window.SyncEngine = (() => {
     onConnectionChange: () => {},
     onLog: () => {},
     onError: () => {},
+    onChatMessage: () => {},
+    onKicked: () => {},
   };
 
   function createInitialState() {
@@ -34,10 +36,12 @@ window.SyncEngine = (() => {
         videoId: null,
         state: 'idle', // 'idle' | 'playing' | 'paused'
         currentTime: 0,
+        shuffle: false,
         updatedAt: Date.now(),
         triggeredBy: '',
       },
       members: [],
+      chats: [],
     };
   }
 
@@ -130,6 +134,14 @@ window.SyncEngine = (() => {
             if (msg.logText) {
               callbacks.onLog(msg.logText);
             }
+          } else if (msg.type === 'CHAT_MESSAGE') {
+            if (!Array.isArray(roomState.chats)) roomState.chats = [];
+            roomState.chats.push(msg.chat);
+            if (roomState.chats.length > 100) roomState.chats.shift();
+            callbacks.onChatMessage(msg.chat, roomState);
+          } else if (msg.type === 'KICKED') {
+            cleanup();
+            callbacks.onKicked(msg.reason || '방장에 의해 퇴장되었습니다.');
           }
         });
 
@@ -198,6 +210,51 @@ window.SyncEngine = (() => {
     const actor = action.actor || '누군가';
 
     switch (action.type) {
+      case 'SEND_CHAT': {
+        const text = (action.text || '').trim();
+        if (!text) return;
+        const chat = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          sender: actor,
+          text,
+          time: Date.now(),
+        };
+        if (!Array.isArray(roomState.chats)) roomState.chats = [];
+        roomState.chats.push(chat);
+        if (roomState.chats.length > 100) roomState.chats.shift();
+
+        callbacks.onChatMessage(chat, roomState);
+        for (const conn of guestConns.values()) {
+          if (conn.open) {
+            conn.send({ type: 'CHAT_MESSAGE', chat });
+          }
+        }
+        return;
+      }
+
+      case 'KICK_MEMBER': {
+        if (!isHost) return;
+        const target = roomState.members.find((m) => m.peerId === action.peerId && !m.isHost);
+        if (!target) return;
+
+        const targetConn = guestConns.get(action.peerId);
+        if (targetConn) {
+          try {
+            if (targetConn.open) {
+              targetConn.send({ type: 'KICKED', reason: '방장에 의해 방에서 퇴장되었습니다.' });
+            }
+          } catch {}
+          setTimeout(() => {
+            try { targetConn.close(); } catch {}
+          }, 120);
+          guestConns.delete(action.peerId);
+        }
+
+        roomState.members = roomState.members.filter((m) => m.peerId !== action.peerId);
+        logText = `🚫 ${target.name}님이 방장에 의해 퇴장되었습니다.`;
+        break;
+      }
+
       case 'CREATE_PLAYLIST': {
         const id = 'pl-' + Date.now().toString(36);
         roomState.playlists.push({
@@ -284,6 +341,36 @@ window.SyncEngine = (() => {
         break;
       }
 
+      case 'MOVE_TRACK': {
+        const pl = roomState.playlists.find((p) => p.id === action.playlistId);
+        const from = action.fromIndex;
+        const to = action.toIndex;
+        if (!pl || from < 0 || from >= pl.tracks.length || to < 0 || to >= pl.tracks.length || from === to) {
+          return;
+        }
+        const [moved] = pl.tracks.splice(from, 1);
+        pl.tracks.splice(to, 0, moved);
+
+        if (roomState.playback.playlistId === pl.id) {
+          const cur = roomState.playback.trackIndex;
+          if (cur === from) {
+            roomState.playback.trackIndex = to;
+          } else if (from < cur && to >= cur) {
+            roomState.playback.trackIndex = cur - 1;
+          } else if (from > cur && to <= cur) {
+            roomState.playback.trackIndex = cur + 1;
+          }
+        }
+        logText = `↕ ${actor}님이 "${moved.title}" 순서를 변경했습니다.`;
+        break;
+      }
+
+      case 'TOGGLE_SHUFFLE': {
+        roomState.playback.shuffle = !roomState.playback.shuffle;
+        logText = `🔀 ${actor}님이 셔플을 ${roomState.playback.shuffle ? '켰습니다' : '껐습니다'}.`;
+        break;
+      }
+
       case 'PLAY_TRACK': {
         const pl = roomState.playlists.find((p) => p.id === action.playlistId);
         const track = pl?.tracks[action.trackIndex];
@@ -335,13 +422,21 @@ window.SyncEngine = (() => {
           || roomState.playlists.find((p) => p.id === roomState.activePlaylistId);
         if (!pl || pl.tracks.length === 0) return;
 
-        const delta = action.type === 'NEXT_TRACK' ? 1 : -1;
-        let nextIdx = roomState.playback.trackIndex + delta;
-        if (nextIdx >= pl.tracks.length) nextIdx = 0;
-        if (nextIdx < 0) nextIdx = pl.tracks.length - 1;
+        let nextIdx;
+        if (roomState.playback.shuffle && pl.tracks.length > 1) {
+          do {
+            nextIdx = Math.floor(Math.random() * pl.tracks.length);
+          } while (nextIdx === roomState.playback.trackIndex);
+        } else {
+          const delta = action.type === 'NEXT_TRACK' ? 1 : -1;
+          nextIdx = roomState.playback.trackIndex + delta;
+          if (nextIdx >= pl.tracks.length) nextIdx = 0;
+          if (nextIdx < 0) nextIdx = pl.tracks.length - 1;
+        }
 
         const track = pl.tracks[nextIdx];
         roomState.playback = {
+          ...roomState.playback,
           playlistId: pl.id,
           trackIndex: nextIdx,
           videoId: track.videoId,
@@ -350,7 +445,7 @@ window.SyncEngine = (() => {
           updatedAt: Date.now(),
           triggeredBy: actor,
         };
-        logText = `⏭ ${actor}님이 "${track.title}"(으)로 넘겼습니다.`;
+        logText = `${roomState.playback.shuffle ? '🔀' : '⏭'} ${actor}님이 "${track.title}"(으)로 넘겼습니다.`;
         break;
       }
 

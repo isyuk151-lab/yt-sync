@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=14" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -42,8 +42,21 @@
       </p>
 
       <div class="form-group">
-        <label for="nicknameInput">내 닉네임</label>
-        <input id="nicknameInput" type="text" placeholder="예: 민수" maxlength="20" />
+        <label for="nicknameInput">내 닉네임 &amp; 코멘트 색상</label>
+        <div class="nickname-row">
+          <input id="nicknameInput" type="text" placeholder="예: 민수" maxlength="20" />
+          <div class="color-picker-wrap" id="colorPalette">
+            <button type="button" class="color-swatch active" data-color="#60a5fa" style="background:#60a5fa" title="파랑"></button>
+            <button type="button" class="color-swatch" data-color="#34d399" style="background:#34d399" title="에메랄드"></button>
+            <button type="button" class="color-swatch" data-color="#fbbf24" style="background:#fbbf24" title="노랑"></button>
+            <button type="button" class="color-swatch" data-color="#f472b6" style="background:#f472b6" title="핑크"></button>
+            <button type="button" class="color-swatch" data-color="#a78bfa" style="background:#a78bfa" title="보라"></button>
+            <button type="button" class="color-swatch" data-color="#22d3ee" style="background:#22d3ee" title="시안"></button>
+            <button type="button" class="color-swatch" data-color="#fb923c" style="background:#fb923c" title="주황"></button>
+            <button type="button" class="color-swatch" data-color="#f87171" style="background:#f87171" title="빨강"></button>
+            <input type="color" id="customColorInput" class="custom-color-input" value="#60a5fa" title="직접 색상 선택" />
+          </div>
+        </div>
       </div>
 
       <div class="lobby-actions">
@@ -77,6 +90,8 @@
     <section class="player-section">
       <div class="player-wrapper">
         <div id="ytPlayer"></div>
+        <!-- 날아가는 코멘트(탄막) 오버레이 -->
+        <div id="danmakuOverlay" class="danmaku-overlay"></div>
         <!-- 아직 재생 중인 영상이 없을 때 -->
         <div id="playerPlaceholder" class="player-placeholder">
           <div class="placeholder-icon">🎵</div>
@@ -116,13 +131,25 @@
         </div>
       </div>
 
-      <!-- 접속 중인 친구 목록 & 활동 로그 -->
+      <!-- 접속 중인 친구 목록 & 채팅(날아가는 코멘트) & 활동 로그 -->
       <div class="bottom-panels">
         <div class="panel members-panel">
           <div class="panel-header">
             <h3>함께 듣는 친구 (<span id="memberCount">1</span>)</h3>
           </div>
           <ul id="membersList" class="members-list"></ul>
+        </div>
+
+        <div class="panel chat-panel">
+          <div class="panel-header chat-panel-header">
+            <h3>채팅 &amp; 날아가는 코멘트</h3>
+            <button id="danmakuToggleBtn" class="btn-icon-sm" title="영상 위 코멘트 표시 켜기/끄기">💬 탄막 ON</button>
+          </div>
+          <ul id="chatList" class="chat-list"></ul>
+          <div class="chat-input-row">
+            <input id="chatInput" type="text" placeholder="메시지 입력 (영상 위로 날아갑니다)..." maxlength="120" />
+            <button id="chatSendBtn" class="btn btn-primary btn-sm">전송</button>
+          </div>
         </div>
 
         <div class="panel log-panel">
@@ -285,10 +312,10 @@
   </div>
 
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=11"></script>
-  <script src="js/youtube-api.js?v=11"></script>
-  <script src="js/sync-engine.js?v=11"></script>
-  <script src="js/player-sync.js?v=11"></script>
-  <script src="js/app.js?v=11"></script>
+  <script src="config.js?v=14"></script>
+  <script src="js/youtube-api.js?v=14"></script>
+  <script src="js/sync-engine.js?v=14"></script>
+  <script src="js/player-sync.js?v=14"></script>
+  <script src="js/app.js?v=14"></script>
 </body>
 </html>

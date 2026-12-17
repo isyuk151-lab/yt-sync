@@ -16,6 +16,8 @@
   const saveDbSettingsBtn = $('saveDbSettingsBtn');
 
   const nicknameInput = $('nicknameInput');
+  const colorPalette = $('colorPalette');
+  const customColorInput = $('customColorInput');
   const createRoomBtn = $('createRoomBtn');
   const joinCodeInput = $('joinCodeInput');
   const joinRoomBtn = $('joinRoomBtn');
@@ -63,6 +65,16 @@
   const memberCount = $('memberCount');
   const membersList = $('membersList');
   const activityLog = $('activityLog');
+  const danmakuOverlay = $('danmakuOverlay');
+  const danmakuToggleBtn = $('danmakuToggleBtn');
+  const chatList = $('chatList');
+  const chatInput = $('chatInput');
+  const chatSendBtn = $('chatSendBtn');
+
+  let danmakuEnabled = true;
+  let danmakuLaneIdx = 0;
+  let selectedColor = localStorage.getItem('yt_party_color') || '#60a5fa';
+  let pipDraggedIndex = null;
 
   const playlistSelect = $('playlistSelect');
   const newPlaylistBtn = $('newPlaylistBtn');
@@ -93,10 +105,32 @@
   // 초기화
   function init() {
     loadSavedNickname();
+    initColorPicker();
     checkInviteUrl();
     bindEvents();
     setupSyncAndPlayer();
     refreshSavedCount();
+  }
+
+  function initColorPicker() {
+    const applyColorUI = (color) => {
+      selectedColor = color;
+      localStorage.setItem('yt_party_color', color);
+      customColorInput.value = color;
+      colorPalette.querySelectorAll('.color-swatch').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.color.toLowerCase() === color.toLowerCase());
+      });
+    };
+
+    applyColorUI(selectedColor);
+
+    colorPalette.querySelectorAll('.color-swatch').forEach((btn) => {
+      btn.addEventListener('click', () => applyColorUI(btn.dataset.color));
+    });
+
+    customColorInput.addEventListener('input', (e) => {
+      applyColorUI(e.target.value);
+    });
   }
 
   function loadSavedNickname() {
@@ -169,7 +203,7 @@
       createRoomBtn.disabled = true;
       createRoomBtn.textContent = '방 생성 중...';
       try {
-        const code = await window.SyncEngine.createRoom(getNickname());
+        const code = await window.SyncEngine.createRoom(getNickname(), selectedColor);
         enterPartyView(code);
         showToast(`방(${code})이 생성되었습니다! 링크를 복사해 친구에게 보내세요.`, 'success');
       } catch (err) {
@@ -189,7 +223,7 @@
       joinRoomBtn.disabled = true;
       joinRoomBtn.textContent = '접속 중...';
       try {
-        await window.SyncEngine.joinRoom(code, getNickname());
+        await window.SyncEngine.joinRoom(code, getNickname(), selectedColor);
         enterPartyView(code);
         showToast(`방(${code})에 입장했습니다!`, 'success');
       } catch (err) {
@@ -217,14 +251,26 @@
     });
 
     leaveRoomBtn.addEventListener('click', () => {
-      window.SyncEngine.cleanup();
-      window.PlayerSync.applyRemotePlayback(null);
-      stopProgressLoop();
-      closePip();
-      partyView.classList.add('hidden');
-      roomBadge.classList.add('hidden');
-      lobbyView.classList.remove('hidden');
-      activityLog.innerHTML = '';
+      exitToLobby();
+    });
+
+    // 채팅 & 날아가는 코멘트 전송
+    function sendChatMessage(inputEl) {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      window.SyncEngine.dispatchAction({ type: 'SEND_CHAT', text });
+      inputEl.value = '';
+    }
+
+    chatSendBtn.addEventListener('click', () => sendChatMessage(chatInput));
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendChatMessage(chatInput);
+    });
+
+    danmakuToggleBtn.addEventListener('click', () => {
+      danmakuEnabled = !danmakuEnabled;
+      danmakuToggleBtn.textContent = danmakuEnabled ? '💬 탄막 ON' : '💬 탄막 OFF';
+      if (!danmakuEnabled) danmakuOverlay.innerHTML = '';
     });
 
     // 유튜브식 재생바 클릭 / 드래그 탐색
@@ -692,6 +738,14 @@
       onError: (msg) => {
         showToast(msg, 'error');
       },
+      onChatMessage: (chat, state) => {
+        renderChatList(state.chats || []);
+        spawnDanmaku(chat);
+      },
+      onKicked: (reason) => {
+        exitToLobby();
+        alert(reason || '방장에 의해 방에서 퇴장되었습니다.');
+      },
     });
 
     window.PlayerSync.init({
@@ -892,17 +946,103 @@
                 display: flex;
               }
             }
+            /* 아주 크게 늘렸을 때(높이 360px 이상) 나타나는 채팅 내역 + 채팅창 */
+            .pip-chat-box {
+              display: none;
+              flex-direction: column;
+              flex: 1;
+              min-height: 110px;
+              border-bottom: 1px solid #2a2f3d;
+              padding: 6px;
+              gap: 5px;
+            }
+            @media (min-height: 360px) {
+              .pip-chat-box {
+                display: flex;
+              }
+              .playlist-drawer {
+                max-height: 120px;
+              }
+            }
+            .pip-chat-list {
+              flex: 1;
+              min-height: 0;
+              overflow-y: auto;
+              list-style: none;
+              display: flex;
+              flex-direction: column;
+              gap: 4px;
+              font-size: 11.5px;
+            }
+            .pip-chat-list li {
+              color: #e2e8f0;
+              line-height: 1.35;
+              word-break: break-word;
+            }
+            .pip-chat-list .sender {
+              color: #93c5fd;
+              font-weight: 700;
+              margin-right: 5px;
+            }
+            .pip-chat-row {
+              display: flex;
+              gap: 5px;
+              flex-shrink: 0;
+            }
+            .pip-chat-row input {
+              flex: 1;
+              min-width: 0;
+              background: #0f1117;
+              border: 1px solid #2e3444;
+              color: #fff;
+              padding: 5px 8px;
+              border-radius: 6px;
+              font-size: 11.5px;
+              outline: none;
+            }
+            .pip-chat-row button {
+              width: auto;
+              height: auto;
+              padding: 5px 10px;
+              border-radius: 6px;
+              background: #3b82f6;
+              color: #fff;
+              font-weight: 600;
+              font-size: 11.5px;
+            }
             .playlist-drawer li {
               font-size: 12px;
-              padding: 5px 8px;
+              padding: 4px 7px;
               border-radius: 5px;
-              cursor: pointer;
+              cursor: grab;
+              color: #9aa2b5;
+              flex-shrink: 0;
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 6px;
+            }
+            .playlist-drawer li .pip-pl-title {
+              flex: 1;
+              min-width: 0;
               white-space: nowrap;
               overflow: hidden;
               text-overflow: ellipsis;
-              color: #9aa2b5;
+            }
+            .playlist-drawer li .pip-pl-del {
+              width: 18px;
+              height: 18px;
+              font-size: 11px;
+              color: #94a3b8;
+              border-radius: 4px;
               flex-shrink: 0;
             }
+            .playlist-drawer li .pip-pl-del:hover {
+              background: rgba(239, 68, 68, 0.28);
+              color: #fca5a5;
+            }
+            .playlist-drawer li.dragging { opacity: 0.4; }
+            .playlist-drawer li.drag-over { border-top: 2px solid #1db954; }
             .playlist-drawer li:hover {
               background: #252a38;
               color: #fff;
@@ -1006,6 +1146,13 @@
         `;
 
         doc.body.innerHTML = `
+          <div class="pip-chat-box">
+            <ul id="docPipChatList" class="pip-chat-list"></ul>
+            <div class="pip-chat-row">
+              <input id="docPipChatInput" type="text" placeholder="채팅 / 날아가는 코멘트 입력..." maxlength="120" />
+              <button id="docPipChatSend">전송</button>
+            </div>
+          </div>
           <div class="pip-search-box">
             <div class="pip-search-row">
               <input id="docPipSearchInput" type="text" placeholder="유튜브 검색 또는 링크 붙여넣기..." />
@@ -1031,6 +1178,19 @@
             </div>
           </div>
         `;
+
+        const docChatInput = doc.getElementById('docPipChatInput');
+        const docChatSend = doc.getElementById('docPipChatSend');
+        const sendPipChat = () => {
+          const text = docChatInput.value.trim();
+          if (!text) return;
+          window.SyncEngine.dispatchAction({ type: 'SEND_CHAT', text });
+          docChatInput.value = '';
+        };
+        docChatSend.addEventListener('click', sendPipChat);
+        docChatInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') sendPipChat();
+        });
 
         const docSearchInput = doc.getElementById('docPipSearchInput');
         const docSearchBtn = doc.getElementById('docPipSearchBtn');
@@ -1199,9 +1359,59 @@
         state.playback.videoId === track.videoId;
       const li = targetDoc.createElement('li');
       if (isPlaying) li.className = 'active';
-      li.textContent = `${isPlaying ? '▶ ' : `${idx + 1}. `}${track.title}`;
-      li.title = track.title;
-      li.addEventListener('click', () => {
+      li.draggable = true;
+
+      const titleSpan = targetDoc.createElement('span');
+      titleSpan.className = 'pip-pl-title';
+      titleSpan.textContent = `${isPlaying ? '▶ ' : `${idx + 1}. `}${track.title}`;
+      titleSpan.title = `${track.title} (드래그하여 순서 변경)`;
+
+      const delBtn = targetDoc.createElement('button');
+      delBtn.className = 'pip-pl-del';
+      delBtn.textContent = '✕';
+      delBtn.title = '곡 삭제';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        window.SyncEngine.dispatchAction({
+          type: 'REMOVE_TRACK',
+          playlistId: activePl.id,
+          index: idx,
+        });
+      });
+
+      li.appendChild(titleSpan);
+      li.appendChild(delBtn);
+
+      li.addEventListener('dragstart', () => {
+        pipDraggedIndex = idx;
+        li.classList.add('dragging');
+      });
+      li.addEventListener('dragend', () => {
+        pipDraggedIndex = null;
+        li.classList.remove('dragging');
+      });
+      li.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        li.classList.add('drag-over');
+      });
+      li.addEventListener('dragleave', () => {
+        li.classList.remove('drag-over');
+      });
+      li.addEventListener('drop', (e) => {
+        e.preventDefault();
+        li.classList.remove('drag-over');
+        if (pipDraggedIndex !== null && pipDraggedIndex !== idx) {
+          window.SyncEngine.dispatchAction({
+            type: 'MOVE_TRACK',
+            playlistId: activePl.id,
+            fromIndex: pipDraggedIndex,
+            toIndex: idx,
+          });
+        }
+      });
+
+      li.addEventListener('click', (e) => {
+        if (e.target.closest('.pip-pl-del')) return;
         window.SyncEngine.dispatchAction({
           type: 'PLAY_TRACK',
           playlistId: activePl.id,
@@ -1234,7 +1444,104 @@
       if (docTitle) docTitle.textContent = titleText;
       if (docPlay) docPlay.textContent = playIcon;
       renderPipPlaylist(docList, state, pipWindow.document);
+      renderPipChatList(state.chats || []);
     }
+  }
+
+  function exitToLobby() {
+    window.SyncEngine.cleanup();
+    window.PlayerSync.applyRemotePlayback(null);
+    stopProgressLoop();
+    closePip();
+    partyView.classList.add('hidden');
+    roomBadge.classList.add('hidden');
+    lobbyView.classList.remove('hidden');
+    activityLog.innerHTML = '';
+    chatList.innerHTML = '';
+    danmakuOverlay.innerHTML = '';
+  }
+
+  const USER_COLORS = [
+    '#60a5fa', // 파랑
+    '#34d399', // 에메랄드
+    '#fbbf24', // 노랑
+    '#f472b6', // 핑크
+    '#a78bfa', // 보라
+    '#22d3ee', // 시안
+    '#fb923c', // 주황
+    '#f87171', // 빨강
+    '#a3e635', // 라임
+  ];
+
+  function getUserColor(name) {
+    const str = String(name || '익명');
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+    }
+    return USER_COLORS[hash % USER_COLORS.length];
+  }
+
+  function spawnDanmaku(chat) {
+    if (!danmakuEnabled || !danmakuOverlay || !chat?.text) return;
+    const item = document.createElement('div');
+    item.className = 'danmaku-item';
+    item.textContent = chat.text;
+    item.style.color = chat.color || getUserColor(chat.sender);
+
+    // 영상 위 7개 레인에 번갈아 배치해 겹침 최소화
+    const lanes = [8, 19, 30, 41, 52, 63, 74];
+    const topPct = lanes[danmakuLaneIdx % lanes.length];
+    danmakuLaneIdx++;
+    item.style.top = `${topPct}%`;
+
+    danmakuOverlay.appendChild(item);
+
+    const containerWidth = danmakuOverlay.clientWidth || 640;
+    const itemWidth = item.offsetWidth || 200;
+    const totalDist = containerWidth + itemWidth + 40;
+    item.style.animation = 'none';
+    item.style.transform = 'translateX(0px)';
+
+    const anim = item.animate(
+      [
+        { transform: 'translateX(0px)' },
+        { transform: `translateX(-${totalDist}px)` },
+      ],
+      {
+        duration: 7000,
+        easing: 'linear',
+        fill: 'forwards',
+      }
+    );
+    anim.onfinish = () => item.remove();
+  }
+
+  function renderChatList(chats) {
+    chatList.innerHTML = '';
+    chats.forEach((c) => {
+      const color = c.color || getUserColor(c.sender);
+      const li = document.createElement('li');
+      li.className = 'chat-msg';
+      li.innerHTML = `<span class="sender" style="color:${color}">${escapeHtml(c.sender)}</span><span>${escapeHtml(c.text)}</span>`;
+      chatList.appendChild(li);
+    });
+    chatList.scrollTop = chatList.scrollHeight;
+    renderPipChatList(chats);
+  }
+
+  function renderPipChatList(chats) {
+    if (!pipWindow || pipWindow.closed) return;
+    const ul = pipWindow.document.getElementById('docPipChatList');
+    if (!ul) return;
+    ul.innerHTML = '';
+    chats.forEach((c) => {
+      const color = c.color || getUserColor(c.sender);
+      const li = pipWindow.document.createElement('li');
+      li.innerHTML = `<span class="sender" style="color:${color}">${escapeHtml(c.sender)}</span><span>${escapeHtml(c.text)}</span>`;
+      ul.appendChild(li);
+    });
+    ul.scrollTop = ul.scrollHeight;
   }
 
   function getActivePlaylist(state) {
@@ -1379,20 +1686,40 @@
       playPauseBtn.textContent = '▶ 재생';
     }
 
-    // 4. 멤버 목록
+    // 4. 멤버 목록 (방장일 때 게스트에게 퇴장 버튼 표시)
+    const amIHost = window.SyncEngine.getIsHost();
     memberCount.textContent = state.members.length;
     membersList.innerHTML = '';
     state.members.forEach((m) => {
+      const mColor = m.color || getUserColor(m.name);
       const li = document.createElement('li');
       li.className = 'member-item';
       li.innerHTML = `
-        <span>${escapeHtml(m.name)}</span>
-        ${m.isHost ? '<span class="host-tag">방장</span>' : ''}
+        <span style="display:flex;align-items:center;gap:6px;">
+          <span style="width:9px;height:9px;border-radius:50%;background:${mColor};display:inline-block;"></span>
+          <span>${escapeHtml(m.name)}</span>
+        </span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          ${m.isHost ? '<span class="host-tag">방장</span>' : ''}
+          ${amIHost && !m.isHost ? '<button class="kick-btn" title="방에서 내보내기">퇴장</button>' : ''}
+        </div>
       `;
+      const kickBtn = li.querySelector('.kick-btn');
+      if (kickBtn) {
+        kickBtn.addEventListener('click', () => {
+          if (confirm(`${m.name}님을 방에서 퇴장시킬까요?`)) {
+            window.SyncEngine.dispatchAction({
+              type: 'KICK_MEMBER',
+              peerId: m.peerId,
+            });
+          }
+        });
+      }
       membersList.appendChild(li);
     });
 
-    // 5. PiP 미니바 제목/상태 동기화
+    // 5. 채팅 목록 & PiP 미니바 제목/상태 동기화
+    renderChatList(state.chats || []);
     syncPipContent(state);
   }
 

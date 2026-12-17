@@ -6,6 +6,7 @@ window.SyncEngine = (() => {
   let isHost = false;
   let roomCode = '';
   let myName = '게스트';
+  let myColor = '#60a5fa';
   let hostConn = null; // Guest -> Host 연결
   const guestConns = new Map(); // Host -> Guests (peerId -> DataConnection)
 
@@ -16,6 +17,8 @@ window.SyncEngine = (() => {
     onConnectionChange: () => {},
     onLog: () => {},
     onError: () => {},
+    onChatMessage: () => {},
+    onKicked: () => {},
   };
 
   function createInitialState() {
@@ -39,6 +42,7 @@ window.SyncEngine = (() => {
         triggeredBy: '',
       },
       members: [],
+      chats: [],
     };
   }
 
@@ -64,18 +68,19 @@ window.SyncEngine = (() => {
     Object.assign(callbacks, cbs);
   }
 
-  function createRoom(nickname) {
+  function createRoom(nickname, color) {
     return new Promise((resolve, reject) => {
       cleanup();
       isHost = true;
       myName = nickname || '방장';
+      myColor = color || '#60a5fa';
       roomCode = generateRoomCode();
       roomState = createInitialState();
 
       peer = new Peer(PEER_PREFIX + roomCode, { debug: 1 });
 
       peer.on('open', (id) => {
-        roomState.members = [{ peerId: id, name: myName, isHost: true }];
+        roomState.members = [{ peerId: id, name: myName, color: myColor, isHost: true }];
         callbacks.onConnectionChange('connected', roomCode);
         callbacks.onLog(`${myName}님이 방(${roomCode})을 만들었습니다.`);
         callbacks.onStateChange(roomState, { reason: 'INIT' });
@@ -94,11 +99,12 @@ window.SyncEngine = (() => {
     });
   }
 
-  function joinRoom(code, nickname) {
+  function joinRoom(code, nickname, color) {
     return new Promise((resolve, reject) => {
       cleanup();
       isHost = false;
       myName = nickname || '친구';
+      myColor = color || '#60a5fa';
       roomCode = code.trim().toUpperCase();
 
       peer = new Peer(undefined, { debug: 1 });
@@ -117,6 +123,7 @@ window.SyncEngine = (() => {
             type: 'HELLO',
             peerId: myPeerId,
             name: myName,
+            color: myColor,
           });
           resolve(roomCode);
         });
@@ -131,6 +138,14 @@ window.SyncEngine = (() => {
             if (msg.logText) {
               callbacks.onLog(msg.logText);
             }
+          } else if (msg.type === 'CHAT_MESSAGE') {
+            if (!Array.isArray(roomState.chats)) roomState.chats = [];
+            roomState.chats.push(msg.chat);
+            if (roomState.chats.length > 100) roomState.chats.shift();
+            callbacks.onChatMessage(msg.chat, roomState);
+          } else if (msg.type === 'KICKED') {
+            cleanup();
+            callbacks.onKicked(msg.reason || '방장에 의해 퇴장되었습니다.');
           }
         });
 
@@ -162,6 +177,7 @@ window.SyncEngine = (() => {
           roomState.members.push({
             peerId: conn.peer,
             name: msg.name || '친구',
+            color: msg.color || '#60a5fa',
             isHost: false,
           });
         }
@@ -186,7 +202,11 @@ window.SyncEngine = (() => {
   }
 
   function dispatchAction(action) {
-    const enriched = { ...action, actor: action.actor || myName };
+    const enriched = {
+      ...action,
+      actor: action.actor || myName,
+      actorColor: action.actorColor || myColor,
+    };
     if (isHost) {
       applyActionAsHost(enriched);
     } else if (hostConn && hostConn.open) {
@@ -199,6 +219,52 @@ window.SyncEngine = (() => {
     const actor = action.actor || '누군가';
 
     switch (action.type) {
+      case 'SEND_CHAT': {
+        const text = (action.text || '').trim();
+        if (!text) return;
+        const chat = {
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          sender: actor,
+          color: action.actorColor || myColor,
+          text,
+          time: Date.now(),
+        };
+        if (!Array.isArray(roomState.chats)) roomState.chats = [];
+        roomState.chats.push(chat);
+        if (roomState.chats.length > 100) roomState.chats.shift();
+
+        callbacks.onChatMessage(chat, roomState);
+        for (const conn of guestConns.values()) {
+          if (conn.open) {
+            conn.send({ type: 'CHAT_MESSAGE', chat });
+          }
+        }
+        return;
+      }
+
+      case 'KICK_MEMBER': {
+        if (!isHost) return;
+        const target = roomState.members.find((m) => m.peerId === action.peerId && !m.isHost);
+        if (!target) return;
+
+        const targetConn = guestConns.get(action.peerId);
+        if (targetConn) {
+          try {
+            if (targetConn.open) {
+              targetConn.send({ type: 'KICKED', reason: '방장에 의해 방에서 퇴장되었습니다.' });
+            }
+          } catch {}
+          setTimeout(() => {
+            try { targetConn.close(); } catch {}
+          }, 120);
+          guestConns.delete(action.peerId);
+        }
+
+        roomState.members = roomState.members.filter((m) => m.peerId !== action.peerId);
+        logText = `🚫 ${target.name}님이 방장에 의해 퇴장되었습니다.`;
+        break;
+      }
+
       case 'CREATE_PLAYLIST': {
         const id = 'pl-' + Date.now().toString(36);
         roomState.playlists.push({

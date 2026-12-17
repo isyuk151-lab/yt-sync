@@ -8,6 +8,8 @@ window.PlayerSync = (() => {
   // 원격 동기화 적용 중 로컬 onStateChange 에코 방지용 가드
   let suppressLocalEventsUntil = 0;
   let autoplayCheckTimer = null;
+  let hasEverPlayedUnmuted = false;
+  let userExplicitlyMuted = false;
 
   const callbacks = {
     onLocalPlayPause: () => {},
@@ -92,14 +94,21 @@ window.PlayerSync = (() => {
       return;
     }
 
+    if (event.data === YTState.PLAYING) {
+      if (player && !player.isMuted?.()) {
+        hasEverPlayedUnmuted = true;
+      }
+      if (Date.now() < suppressLocalEventsUntil) return;
+      const time = player.getCurrentTime ? player.getCurrentTime() : 0;
+      callbacks.onLocalPlayPause('playing', time);
+      return;
+    }
+
     if (Date.now() < suppressLocalEventsUntil) {
       return;
     }
 
-    if (event.data === YTState.PLAYING) {
-      const time = player.getCurrentTime ? player.getCurrentTime() : 0;
-      callbacks.onLocalPlayPause('playing', time);
-    } else if (event.data === YTState.PAUSED) {
+    if (event.data === YTState.PAUSED) {
       const time = player.getCurrentTime ? player.getCurrentTime() : 0;
       callbacks.onLocalPlayPause('paused', time);
     }
@@ -161,7 +170,17 @@ window.PlayerSync = (() => {
       if (!player || !player.getPlayerState) return;
       const state = player.getPlayerState();
       const YTState = window.YT.PlayerState;
-      // 브라우저 자동재생 정책으로 정지/미시작 상태이면 음소거 후 재생 시도
+
+      // 이미 한 번이라도 소리 켜진 채 재생된 적 있으면 절대 강제 음소거하지 않음
+      if (hasEverPlayedUnmuted) {
+        if (state === YTState.CUED || state === YTState.UNSTARTED) {
+          suppressEvents(800);
+          player.playVideo();
+        }
+        return;
+      }
+
+      // 첫 재생 시 브라우저 자동재생 정책으로 막혔을 때만 음소거 후 재생 시도
       if (state === YTState.UNSTARTED || state === YTState.PAUSED || state === YTState.CUED) {
         if (!player.isMuted()) {
           suppressEvents(1000);
@@ -170,11 +189,13 @@ window.PlayerSync = (() => {
           callbacks.onAutoplayMuted();
         }
       }
-    }, 1300);
+    }, 2500);
   }
 
   function unmute() {
     if (player && player.unMute) {
+      userExplicitlyMuted = false;
+      hasEverPlayedUnmuted = true;
       player.unMute();
       player.setVolume(100);
       callbacks.onUnmuted();
@@ -193,8 +214,11 @@ window.PlayerSync = (() => {
     if (!isReady || !player) return;
     const v = Math.max(0, Math.min(100, Number(vol)));
     if (v === 0) {
+      userExplicitlyMuted = true;
       player.mute?.();
     } else {
+      userExplicitlyMuted = false;
+      hasEverPlayedUnmuted = true;
       if (player.isMuted?.()) {
         player.unMute?.();
         callbacks.onUnmuted();
@@ -212,10 +236,13 @@ window.PlayerSync = (() => {
   function toggleMute() {
     if (!isReady || !player) return false;
     if (player.isMuted?.()) {
+      userExplicitlyMuted = false;
+      hasEverPlayedUnmuted = true;
       player.unMute?.();
       callbacks.onUnmuted();
       return false;
     } else {
+      userExplicitlyMuted = true;
       player.mute?.();
       return true;
     }

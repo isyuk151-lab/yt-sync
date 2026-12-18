@@ -1,4 +1,4 @@
-// 로그인 없이 동작하는 YouTube 유틸리티, 재생목록 추출, 검색, 차트 및 저장소 모듈
+// 로그인 없이 동작하는 YouTube 유틸리티, 재생목록 추출, 검색 및 저장소 모듈
 window.YouTubeAPI = (() => {
   const PIPED_INSTANCES = [
     'https://pipedapi.kavin.rocks',
@@ -36,6 +36,9 @@ window.YouTubeAPI = (() => {
       if (!videoId && url.pathname.includes('/shorts/')) {
         videoId = url.pathname.split('/shorts/')[1]?.split('/')[0];
       }
+      if (!videoId && url.pathname.includes('/live/')) {
+        videoId = url.pathname.split('/live/')[1]?.split('/')[0];
+      }
       if (!videoId && url.pathname.includes('/embed/')) {
         videoId = url.pathname.split('/embed/')[1]?.split('/')[0];
       }
@@ -45,7 +48,8 @@ window.YouTubeAPI = (() => {
         return { type: 'playlist', listId };
       }
       if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
-        return { type: 'video', videoId, listId: listId || null };
+        const isLive = url.pathname.includes('/live/');
+        return { type: 'video', videoId, listId: listId || null, isLive };
       }
       if (listId) {
         return { type: 'playlist', listId };
@@ -253,33 +257,11 @@ window.YouTubeAPI = (() => {
     throw new Error('SEARCH_UNAVAILABLE');
   }
 
-  // Apple/iTunes 공식 RSS 차트 (CORS 허용, 실시간 인기 랭킹)
-  async function fetchTopChart(region = 'kr') {
-    const res = await fetch(`https://itunes.apple.com/${region}/rss/topsongs/limit=50/json`);
-    if (!res.ok) throw new Error('차트 데이터를 불러오지 못했습니다.');
-    const data = await res.json();
-    const entries = data?.feed?.entry || [];
-
-    return entries.map((entry, idx) => {
-      const title = entry['im:name']?.label || '';
-      const artist = entry['im:artist']?.label || '';
-      const images = entry['im:image'] || [];
-      const thumbnail = images[images.length - 1]?.label || '';
-      return {
-        rank: idx + 1,
-        title,
-        artist,
-        thumbnail,
-      };
-    });
-  }
-
   return {
     parseYouTubeUrl,
     fetchVideoMetadata,
     fetchPlaylistTracks,
     searchVideos,
-    fetchTopChart,
   };
 })();
 

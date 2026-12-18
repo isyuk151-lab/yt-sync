@@ -301,8 +301,10 @@ window.SyncEngine = (() => {
             playlistId: roomState.activePlaylistId,
             trackIndex: -1,
             videoId: null,
+            isLive: false,
             state: 'idle',
             currentTime: 0,
+            shuffle: Boolean(roomState.playback.shuffle),
             updatedAt: Date.now(),
             triggeredBy: actor,
           };
@@ -339,10 +341,21 @@ window.SyncEngine = (() => {
         if (!pl || action.index < 0 || action.index >= pl.tracks.length) return;
         const [removed] = pl.tracks.splice(action.index, 1);
         if (roomState.playback.playlistId === pl.id) {
-          if (roomState.playback.trackIndex === action.index) {
-            roomState.playback.trackIndex = -1;
-            roomState.playback.videoId = null;
-            roomState.playback.state = 'idle';
+          if (
+            roomState.playback.trackIndex === action.index ||
+            (roomState.playback.trackIndex === -1 && roomState.playback.videoId === removed.videoId)
+          ) {
+            roomState.playback = {
+              playlistId: pl.id,
+              trackIndex: -1,
+              videoId: null,
+              isLive: false,
+              state: 'idle',
+              currentTime: 0,
+              shuffle: Boolean(roomState.playback.shuffle),
+              updatedAt: Date.now(),
+              triggeredBy: actor,
+            };
           } else if (roomState.playback.trackIndex > action.index) {
             roomState.playback.trackIndex -= 1;
           }
@@ -390,8 +403,10 @@ window.SyncEngine = (() => {
           playlistId: pl.id,
           trackIndex: action.trackIndex,
           videoId: track.videoId,
+          isLive: Boolean(track.isLive),
           state: 'playing',
           currentTime: 0,
+          shuffle: Boolean(roomState.playback.shuffle),
           updatedAt: Date.now(),
           triggeredBy: actor,
         };
@@ -450,6 +465,7 @@ window.SyncEngine = (() => {
           playlistId: pl.id,
           trackIndex: nextIdx,
           videoId: track.videoId,
+          isLive: Boolean(track.isLive),
           state: 'playing',
           currentTime: 0,
           updatedAt: Date.now(),

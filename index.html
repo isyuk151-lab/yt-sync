@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=15" />
+  <link rel="stylesheet" href="styles.css?v=18" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -79,7 +79,7 @@
       </div>
 
       <div class="lobby-note">
-        <strong>팁:</strong> 유튜브 링크·재생목록 URL을 그대로 붙여넣거나, 로그인 없이 바로 유튜브 검색·인기 차트를 통해 곡을 추가할 수 있습니다.
+        <strong>팁:</strong> 유튜브 영상·라이브(`/live/`)·재생목록 URL을 그대로 붙여넣거나, 로그인 없이 바로 유튜브 검색으로 곡을 추가할 수 있습니다.
       </div>
     </div>
   </main>
@@ -90,6 +90,11 @@
     <section class="player-section">
       <div class="player-wrapper">
         <div id="ytPlayer"></div>
+        <!-- 로딩 중 검은 화면 대신 썸네일/스피너 표시 -->
+        <div id="playerLoadingOverlay" class="player-loading-overlay hidden">
+          <div class="loading-spinner"></div>
+          <span id="playerLoadingText">영상 불러오는 중...</span>
+        </div>
         <!-- 날아가는 코멘트(탄막) 오버레이 -->
         <div id="danmakuOverlay" class="danmaku-overlay"></div>
         <!-- 아직 재생 중인 영상이 없을 때 -->
@@ -175,21 +180,20 @@
         </div>
       </div>
 
-      <!-- 영상 추가 영역 (링크 / 검색 / 노래 랭킹) -->
+      <!-- 영상 추가 영역 (링크 / 검색) -->
       <div class="add-track-box">
         <div class="add-tabs">
-          <button class="add-tab active" data-tab="url">링크 / 플리</button>
+          <button class="add-tab active" data-tab="url">링크 / 플리 / 라이브</button>
           <button class="add-tab" data-tab="search">유튜브 검색</button>
-          <button class="add-tab" data-tab="charts">노래 랭킹</button>
         </div>
 
         <!-- 탭 1: 링크 및 재생목록 URL -->
         <div id="tabUrl" class="add-tab-content">
           <div class="input-row">
-            <input id="videoUrlInput" type="text" placeholder="유튜브 영상 또는 재생목록(list=...) URL..." />
+            <input id="videoUrlInput" type="text" placeholder="유튜브 영상, 라이브, 재생목록 URL..." />
             <button id="addVideoUrlBtn" class="btn btn-primary btn-sm">추가</button>
           </div>
-          <p class="tab-hint">유튜브 재생목록 URL을 넣으면 플리 전체 곡을 자동으로 가져옵니다.</p>
+          <p class="tab-hint">일반 영상 · 라이브(/live/) · 쇼츠 · 재생목록(list=...) URL 지원</p>
         </div>
 
         <!-- 탭 2: 로그인 없는 유튜브 검색 -->
@@ -200,25 +204,6 @@
             <button id="closeSearchBtn" class="btn btn-ghost btn-sm hidden" title="검색 결과 닫기">✕</button>
           </div>
           <ul id="searchResultsList" class="search-results hidden"></ul>
-        </div>
-
-        <!-- 탭 3: 다른 사이트 노래 랭킹 참고 -->
-        <div id="tabCharts" class="add-tab-content hidden">
-          <div class="chart-controls">
-            <select id="chartSourceSelect" class="chart-select">
-              <option value="kr">🇰🇷 국내 실시간 인기 TOP 50 (Apple/iTunes)</option>
-              <option value="us">🇺🇸 글로벌 인기 TOP 50 (Apple/iTunes)</option>
-              <option value="jp">🇯🇵 일본 인기 TOP 50 (Apple/iTunes)</option>
-            </select>
-            <button id="loadChartBtn" class="btn btn-secondary btn-sm">불러오기</button>
-          </div>
-          <div class="external-chart-links">
-            <a href="https://www.melon.com/chart/index.htm" target="_blank" rel="noopener">멜론 TOP100 ↗</a>
-            <a href="https://www.genie.co.kr/chart/top200" target="_blank" rel="noopener">지니 차트 ↗</a>
-            <a href="https://music.bugs.co.kr/chart" target="_blank" rel="noopener">벅스 차트 ↗</a>
-            <a href="https://charts.youtube.com/charts/TopSongs/kr" target="_blank" rel="noopener">유튜브 차트 ↗</a>
-          </div>
-          <ul id="chartList" class="chart-results hidden"></ul>
         </div>
       </div>
 
@@ -312,10 +297,10 @@
   </div>
 
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=15"></script>
-  <script src="js/youtube-api.js?v=15"></script>
-  <script src="js/sync-engine.js?v=15"></script>
-  <script src="js/player-sync.js?v=15"></script>
-  <script src="js/app.js?v=15"></script>
+  <script src="config.js?v=18"></script>
+  <script src="js/youtube-api.js?v=18"></script>
+  <script src="js/sync-engine.js?v=18"></script>
+  <script src="js/player-sync.js?v=18"></script>
+  <script src="js/app.js?v=18"></script>
 </body>
 </html>

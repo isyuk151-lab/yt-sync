@@ -10,6 +10,7 @@ window.PlayerSync = (() => {
   let autoplayCheckTimer = null;
   let hasEverPlayedUnmuted = false;
   let userExplicitlyMuted = false;
+  let lastVideoLoadAt = 0;
 
   const callbacks = {
     onLocalPlayPause: () => {},
@@ -17,6 +18,8 @@ window.PlayerSync = (() => {
     onTrackEnded: () => {},
     onAutoplayMuted: () => {},
     onUnmuted: () => {},
+    onPlayerError: () => {},
+    onLoadingChange: () => {},
   };
 
   function init(cbs) {
@@ -78,6 +81,18 @@ window.PlayerSync = (() => {
           }
         },
         onStateChange: handlePlayerStateChange,
+        onError: (event) => {
+          const code = event?.data;
+          let msg = `유튜브 재생 오류 (코드: ${code})`;
+          if (code === 101 || code === 150) {
+            msg = '이 영상/라이브는 업로더가 외부 사이트 재생(임베드)을 차단했습니다.';
+          } else if (code === 100) {
+            msg = '삭제되었거나 비공개로 전환된 영상입니다.';
+          } else if (code === 153) {
+            msg = '유튜브 오류 153: 브라우저 확장프로그램(광고/추적 차단)을 끄고 새로고침해 보세요.';
+          }
+          callbacks.onPlayerError(msg, code);
+        },
       },
     });
   }
@@ -87,6 +102,9 @@ window.PlayerSync = (() => {
   }
 
   function handlePlayerStateChange(event) {
+    // 삭제/정지된 상태에서 뒤늦게 들어오는 이벤트는 완전히 무시
+    if (!currentVideoId) return;
+
     const YTState = window.YT.PlayerState;
 
     if (event.data === YTState.ENDED) {
@@ -95,6 +113,7 @@ window.PlayerSync = (() => {
     }
 
     if (event.data === YTState.PLAYING) {
+      callbacks.onLoadingChange(false);
       if (player && !player.isMuted?.()) {
         hasEverPlayedUnmuted = true;
       }
@@ -104,11 +123,16 @@ window.PlayerSync = (() => {
       return;
     }
 
+    if (event.data === YTState.CUED) {
+      callbacks.onLoadingChange(false);
+    }
+
     if (Date.now() < suppressLocalEventsUntil) {
       return;
     }
 
     if (event.data === YTState.PAUSED) {
+      callbacks.onLoadingChange(false);
       const time = player.getCurrentTime ? player.getCurrentTime() : 0;
       callbacks.onLocalPlayPause('paused', time);
     }
@@ -117,9 +141,15 @@ window.PlayerSync = (() => {
   function applyRemotePlayback(playback, reason = 'SYNC') {
     if (!playback || !playback.videoId) {
       currentVideoId = null;
-      if (isReady && player?.stopVideo) {
-        suppressEvents(800);
-        player.stopVideo();
+      pendingPlayback = null;
+      clearTimeout(autoplayCheckTimer);
+      callbacks.onUnmuted();
+      callbacks.onLoadingChange(false);
+      if (isReady && player) {
+        suppressEvents(1500);
+        try { player.pauseVideo?.(); } catch {}
+        try { player.stopVideo?.(); } catch {}
+        try { player.clearVideo?.(); } catch {}
       }
       return;
     }
@@ -129,7 +159,8 @@ window.PlayerSync = (() => {
       return;
     }
 
-    const targetTime = window.SyncEngine.getEstimatedCurrentTime(playback);
+    const isLive = Boolean(playback.isLive);
+    const targetTime = isLive ? 0 : window.SyncEngine.getEstimatedCurrentTime(playback);
     const isNewVideo = currentVideoId !== playback.videoId;
     currentVideoId = playback.videoId;
 
@@ -137,20 +168,31 @@ window.PlayerSync = (() => {
     clearTimeout(autoplayCheckTimer);
 
     if (isNewVideo) {
+      lastVideoLoadAt = Date.now();
+      const loadOpts = { videoId: playback.videoId };
+      if (!isLive && targetTime > 1.5) {
+        loadOpts.startSeconds = targetTime;
+      }
       if (playback.state === 'playing') {
-        player.loadVideoById({ videoId: playback.videoId, startSeconds: targetTime });
+        callbacks.onLoadingChange(true, playback.videoId);
+        player.loadVideoById(loadOpts);
         scheduleAutoplayCheck();
       } else {
-        player.cueVideoById({ videoId: playback.videoId, startSeconds: targetTime });
+        callbacks.onLoadingChange(false);
+        player.cueVideoById(loadOpts);
       }
       return;
     }
 
-    // 같은 영상일 때는 시간 오차가 임계값(SEEK 시 0.5초, 일반 동기화 1.8초) 이상일 때만 seek
-    const currentPos = player.getCurrentTime ? player.getCurrentTime() : 0;
-    const threshold = reason === 'SEEK' ? 0.5 : 1.8;
-    if (Math.abs(currentPos - targetTime) > threshold) {
-      player.seekTo(targetTime, true);
+    // 새 영상 초기 버퍼링(3.5초) 중에는 중복 seekTo를 막아 검은 화면 재로딩 방지
+    const justLoaded = Date.now() - lastVideoLoadAt < 3500;
+    const duration = getDuration();
+    if (!isLive && duration > 0 && (!justLoaded || reason === 'SEEK')) {
+      const currentPos = player.getCurrentTime ? player.getCurrentTime() : 0;
+      const threshold = reason === 'SEEK' ? 0.5 : 2.5;
+      if (Math.abs(currentPos - targetTime) > threshold) {
+        player.seekTo(targetTime, true);
+      }
     }
 
     const playerState = player.getPlayerState ? player.getPlayerState() : -1;
@@ -171,6 +213,11 @@ window.PlayerSync = (() => {
       const state = player.getPlayerState();
       const YTState = window.YT.PlayerState;
 
+      // 버퍼링 중이면 건드리지 않고 그대로 로딩 완료를 기다림
+      if (state === YTState.BUFFERING) {
+        return;
+      }
+
       // 이미 한 번이라도 소리 켜진 채 재생된 적 있으면 절대 강제 음소거하지 않음
       if (hasEverPlayedUnmuted) {
         if (state === YTState.CUED || state === YTState.UNSTARTED) {
@@ -189,7 +236,7 @@ window.PlayerSync = (() => {
           callbacks.onAutoplayMuted();
         }
       }
-    }, 2500);
+    }, 1000);
   }
 
   function unmute() {

@@ -50,7 +50,6 @@
   const fallbackPipProgressBg = $('fallbackPipProgressBg');
   const fallbackPipProgressFill = $('fallbackPipProgressFill');
   const fallbackPipTitle = $('fallbackPipTitle');
-  const fallbackPipMuteBtn = $('fallbackPipMuteBtn');
   const fallbackPipVolume = $('fallbackPipVolume');
   const fallbackPipPlay = $('fallbackPipPlay');
   const fallbackPipListBtn = $('fallbackPipListBtn');
@@ -329,15 +328,8 @@
         runPipSearch(fallbackPipSearchInput, fallbackPipSearchBtn, fallbackPipSearchResults, document);
       }
     });
-    fallbackPipMuteBtn.addEventListener('click', () => {
-      const muted = window.PlayerSync.toggleMute();
-      fallbackPipMuteBtn.textContent = muted ? '🔇' : '🔊';
-      fallbackPipVolume.value = muted ? 0 : window.PlayerSync.getVolume();
-    });
     fallbackPipVolume.addEventListener('input', (e) => {
-      const v = Number(e.target.value);
-      window.PlayerSync.setVolume(v);
-      fallbackPipMuteBtn.textContent = v === 0 ? '🔇' : '🔊';
+      window.PlayerSync.setVolume(Number(e.target.value));
     });
     fallbackPipClose.addEventListener('click', () => {
       fallbackPipBar.classList.add('hidden');
@@ -1057,12 +1049,14 @@
             .volume-wrap {
               display: flex;
               align-items: center;
-              gap: 3px;
-              flex-shrink: 0;
+              flex: 1;
+              min-width: 44px;
+              max-width: 110px;
+              margin: 0 4px;
             }
             .vol-slider {
-              width: 46px;
-              height: 3px;
+              width: 100%;
+              height: 4px;
               accent-color: #1db954;
               cursor: pointer;
             }
@@ -1123,15 +1117,12 @@
                 opacity: 0.7;
               }
             }
-            /* 좁아지면 슬라이더만 숨기고, [채팅][곡목록][검색] + 스피커 + 재생/일시정지는 항상 유지 */
-            @media (max-width: 315px) {
-              .vol-slider { display: none; }
+            /* 좁은 창에서도 [채팅][곡목록][검색] + 음량 슬라이더 + 재생/일시정지 균형 유지 */
+            @media (max-width: 280px) {
               .bar { padding: 0 6px; gap: 4px; }
-              .pip-tab-btn { height: 25px; padding: 0 8px; font-size: 11px; }
-            }
-            @media (max-width: 245px) {
-              .pip-tab-btn { padding: 0 6px; font-size: 10.5px; }
-              .controls button, #docPipMute { width: 25px; height: 25px; font-size: 12px; }
+              .pip-tab-btn { height: 25px; padding: 0 7px; font-size: 11px; }
+              .volume-wrap { min-width: 36px; margin: 0 2px; }
+              .controls button { width: 26px; height: 26px; font-size: 12px; }
             }
           </style>
         `;
@@ -1178,7 +1169,6 @@
               <button class="pip-tab-btn" data-panel="search" title="유튜브 검색 열기">검색</button>
             </div>
             <div class="volume-wrap">
-              <button id="docPipMute" title="음소거/해제">${currentVol === 0 ? '🔇' : '🔊'}</button>
               <input id="docPipVol" class="vol-slider" type="range" min="0" max="100" value="${currentVol}" title="음량 조절" />
             </div>
             <div class="controls">
@@ -1234,18 +1224,9 @@
           doc.body.classList.remove('searching');
         });
 
-        const muteBtn = doc.getElementById('docPipMute');
         const volSlider = doc.getElementById('docPipVol');
-
-        muteBtn.addEventListener('click', () => {
-          const muted = window.PlayerSync.toggleMute();
-          muteBtn.textContent = muted ? '🔇' : '🔊';
-          volSlider.value = muted ? 0 : window.PlayerSync.getVolume();
-        });
         volSlider.addEventListener('input', (e) => {
-          const v = Number(e.target.value);
-          window.PlayerSync.setVolume(v);
-          muteBtn.textContent = v === 0 ? '🔇' : '🔊';
+          window.PlayerSync.setVolume(Number(e.target.value));
         });
 
         doc.getElementById('docPipPlay').addEventListener('click', () => {
@@ -1282,7 +1263,6 @@
     // 3) 미지원 브라우저 폴백: 화면 하단 얇은 미니바
     const currentVol = window.PlayerSync.getVolume();
     fallbackPipVolume.value = currentVol;
-    fallbackPipMuteBtn.textContent = currentVol === 0 ? '🔇' : '🔊';
     fallbackPipBar.classList.remove('hidden');
     pipToggleBtn.textContent = '✕ 미니바 닫기';
     syncPipContent(window.SyncEngine.getState());

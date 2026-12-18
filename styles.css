@@ -1592,3 +1592,63 @@ select:focus {
     transform: rotate(360deg);
   }
 }
+
+/* Sidebar Unified Search + Chat Tab Improvements */
+.bottom-panels {
+  grid-template-columns: 1fr 1.3fr;
+}
+
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  margin-left: 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.playlist-section.chatting .add-track-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.playlist-section.chatting #tabChat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.playlist-section.chatting .track-list {
+  flex: 0 0 auto;
+  max-height: 120px;
+}
+
+.sidebar-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.sidebar-chat-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-height: 140px;
+  max-height: none;
+  flex: 1;
+  overflow-y: auto;
+  font-size: 0.85rem;
+}

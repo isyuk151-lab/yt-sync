@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=20" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -136,25 +136,13 @@
         </div>
       </div>
 
-      <!-- 접속 중인 친구 목록 & 채팅(날아가는 코멘트) & 활동 로그 -->
+      <!-- 접속 중인 친구 목록 & 활동 로그 -->
       <div class="bottom-panels">
         <div class="panel members-panel">
           <div class="panel-header">
             <h3>함께 듣는 친구 (<span id="memberCount">1</span>)</h3>
           </div>
           <ul id="membersList" class="members-list"></ul>
-        </div>
-
-        <div class="panel chat-panel">
-          <div class="panel-header chat-panel-header">
-            <h3>채팅 &amp; 날아가는 코멘트</h3>
-            <button id="danmakuToggleBtn" class="btn-icon-sm" title="영상 위 코멘트 표시 켜기/끄기">💬 탄막 ON</button>
-          </div>
-          <ul id="chatList" class="chat-list"></ul>
-          <div class="chat-input-row">
-            <input id="chatInput" type="text" placeholder="메시지 입력 (영상 위로 날아갑니다)..." maxlength="120" />
-            <button id="chatSendBtn" class="btn btn-primary btn-sm">전송</button>
-          </div>
         </div>
 
         <div class="panel log-panel">
@@ -180,30 +168,37 @@
         </div>
       </div>
 
-      <!-- 영상 추가 영역 (링크 / 검색) -->
+      <!-- 통합 유튜브 검색(링크 자동 인식) / 채팅 영역 -->
       <div class="add-track-box">
         <div class="add-tabs">
-          <button class="add-tab active" data-tab="url">링크 / 플리 / 라이브</button>
-          <button class="add-tab" data-tab="search">유튜브 검색</button>
+          <button class="add-tab active" data-tab="search">유튜브 검색</button>
+          <button class="add-tab" data-tab="chat">
+            채팅 <span id="chatUnreadBadge" class="tab-badge hidden">0</span>
+          </button>
         </div>
 
-        <!-- 탭 1: 링크 및 재생목록 URL -->
-        <div id="tabUrl" class="add-tab-content">
+        <!-- 탭 1: 통합 유튜브 검색 (URL은 바로 추가, 검색어는 검색) -->
+        <div id="tabSearch" class="add-tab-content">
           <div class="input-row">
-            <input id="videoUrlInput" type="text" placeholder="유튜브 영상, 라이브, 재생목록 URL..." />
-            <button id="addVideoUrlBtn" class="btn btn-primary btn-sm">추가</button>
-          </div>
-          <p class="tab-hint">일반 영상 · 라이브(/live/) · 쇼츠 · 재생목록(list=...) URL 지원</p>
-        </div>
-
-        <!-- 탭 2: 로그인 없는 유튜브 검색 -->
-        <div id="tabSearch" class="add-tab-content hidden">
-          <div class="input-row">
-            <input id="ytSearchInput" type="text" placeholder="노래 제목이나 가수 검색 (로그인 불필요)" />
-            <button id="ytSearchBtn" class="btn btn-primary btn-sm">검색</button>
+            <input id="ytSearchInput" type="text" placeholder="검색어 또는 유튜브 영상·라이브·플리 링크..." />
+            <button id="ytSearchBtn" class="btn btn-primary btn-sm">검색/추가</button>
             <button id="closeSearchBtn" class="btn btn-ghost btn-sm hidden" title="검색 결과 닫기">✕</button>
           </div>
+          <p class="tab-hint">링크(watch, live, playlist 등)는 검색 없이 바로 추가됩니다.</p>
           <ul id="searchResultsList" class="search-results hidden"></ul>
+        </div>
+
+        <!-- 탭 2: 채팅 & 날아가는 코멘트 -->
+        <div id="tabChat" class="add-tab-content hidden">
+          <div class="sidebar-chat-header">
+            <span>실시간 채팅 (영상 위로 날아갑니다)</span>
+            <button id="danmakuToggleBtn" class="btn-icon-sm" title="영상 위 코멘트 표시 켜기/끄기">💬 탄막 ON</button>
+          </div>
+          <ul id="chatList" class="chat-list sidebar-chat-list"></ul>
+          <div class="chat-input-row">
+            <input id="chatInput" type="text" placeholder="메시지 입력 후 Enter..." maxlength="120" />
+            <button id="chatSendBtn" class="btn btn-primary btn-sm">전송</button>
+          </div>
         </div>
       </div>
 
@@ -287,9 +282,7 @@
         <input id="fallbackPipVolume" class="pip-volume-slider" type="range" min="0" max="100" value="100" title="음량 조절" />
       </div>
       <div class="pip-controls">
-        <button id="fallbackPipPrev" class="pip-btn" title="이전 곡">⏮</button>
         <button id="fallbackPipPlay" class="pip-btn play" title="재생/일시정지">▶</button>
-        <button id="fallbackPipNext" class="pip-btn" title="다음 곡">⏭</button>
         <button id="fallbackPipListBtn" class="pip-btn" title="재생목록/검색 펼치기">▲</button>
         <button id="fallbackPipClose" class="pip-btn close" title="닫기">✕</button>
       </div>
@@ -297,10 +290,10 @@
   </div>
 
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=18"></script>
-  <script src="js/youtube-api.js?v=18"></script>
-  <script src="js/sync-engine.js?v=18"></script>
-  <script src="js/player-sync.js?v=18"></script>
-  <script src="js/app.js?v=18"></script>
+  <script src="config.js?v=20"></script>
+  <script src="js/youtube-api.js?v=20"></script>
+  <script src="js/sync-engine.js?v=20"></script>
+  <script src="js/player-sync.js?v=20"></script>
+  <script src="js/app.js?v=20"></script>
 </body>
 </html>

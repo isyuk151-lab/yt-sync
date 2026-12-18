@@ -52,9 +52,7 @@
   const fallbackPipTitle = $('fallbackPipTitle');
   const fallbackPipMuteBtn = $('fallbackPipMuteBtn');
   const fallbackPipVolume = $('fallbackPipVolume');
-  const fallbackPipPrev = $('fallbackPipPrev');
   const fallbackPipPlay = $('fallbackPipPlay');
-  const fallbackPipNext = $('fallbackPipNext');
   const fallbackPipListBtn = $('fallbackPipListBtn');
   const fallbackPipClose = $('fallbackPipClose');
 
@@ -84,13 +82,14 @@
   const savedCountBadge = $('savedCountBadge');
   const deletePlaylistBtn = $('deletePlaylistBtn');
 
-  const videoUrlInput = $('videoUrlInput');
-  const addVideoUrlBtn = $('addVideoUrlBtn');
   const ytSearchInput = $('ytSearchInput');
   const ytSearchBtn = $('ytSearchBtn');
   const closeSearchBtn = $('closeSearchBtn');
   const searchResultsList = $('searchResultsList');
+  const chatUnreadBadge = $('chatUnreadBadge');
   const playlistSection = document.querySelector('.playlist-section');
+  let activeSidebarTab = 'search';
+  let unreadChatCount = 0;
 
   const trackCountLabel = $('trackCountLabel');
   const trackList = $('trackList');
@@ -317,8 +316,6 @@
     // 스포티파이식 얇은 미니바 PiP 토글
     shuffleBtn.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'TOGGLE_SHUFFLE' }));
     pipToggleBtn.addEventListener('click', togglePip);
-    fallbackPipPrev.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' }));
-    fallbackPipNext.addEventListener('click', () => window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' }));
     fallbackPipPlay.addEventListener('click', () => playPauseBtn.click());
     fallbackPipListBtn.addEventListener('click', () => {
       fallbackPipDrawer.classList.toggle('hidden');
@@ -460,15 +457,20 @@
       await renderSavedPlaylistsModal();
     });
 
-    // 추가 탭 전환 (링크 / 검색)
+    // 통합 탭 전환 (유튜브 검색 / 채팅)
     document.querySelectorAll('.add-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         document.querySelectorAll('.add-tab').forEach((t) => t.classList.remove('active'));
         tab.classList.add('active');
         const target = tab.dataset.tab;
-        $('tabUrl').classList.toggle('hidden', target !== 'url');
+        activeSidebarTab = target;
         $('tabSearch').classList.toggle('hidden', target !== 'search');
-        if (target !== 'search') {
+        $('tabChat').classList.toggle('hidden', target !== 'chat');
+        playlistSection?.classList.toggle('chatting', target === 'chat');
+        if (target === 'chat') {
+          unreadChatCount = 0;
+          chatUnreadBadge.classList.add('hidden');
+          chatList.scrollTop = chatList.scrollHeight;
           playlistSection?.classList.remove('searching');
         } else if (!searchResultsList.classList.contains('hidden')) {
           playlistSection?.classList.add('searching');
@@ -482,13 +484,7 @@
       playlistSection?.classList.remove('searching');
     });
 
-    // URL로 곡/재생목록 추가
-    addVideoUrlBtn.addEventListener('click', handleAddByUrl);
-    videoUrlInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') handleAddByUrl();
-    });
-
-    // 로그인 없는 유튜브 검색
+    // 통합 유튜브 검색 (링크 자동 인식 + 일반 검색)
     ytSearchBtn.addEventListener('click', handleSearch);
     ytSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') handleSearch();
@@ -545,19 +541,14 @@
     });
   }
 
-  async function handleAddByUrl() {
-    const raw = videoUrlInput.value.trim();
-    if (!raw) return;
+  function looksLikeYouTubeUrl(text) {
+    return /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(text.trim());
+  }
 
-    const parsed = window.YouTubeAPI.parseYouTubeUrl(raw);
-    if (!parsed) {
-      showToast('올바른 유튜브 영상 또는 재생목록 링크를 입력해주세요.', 'error');
-      return;
-    }
-
+  async function handleAddParsedUrl(parsed) {
     const state = window.SyncEngine.getState();
-    addVideoUrlBtn.disabled = true;
-    addVideoUrlBtn.textContent = '로딩';
+    ytSearchBtn.disabled = true;
+    ytSearchBtn.textContent = '추가 중';
 
     try {
       if (parsed.type === 'playlist') {
@@ -577,13 +568,14 @@
           playlistId: state.activePlaylistId,
           tracks: [meta],
         });
+        showToast(`"${meta.title}" 추가됨`, 'success');
       }
-      videoUrlInput.value = '';
+      ytSearchInput.value = '';
     } catch (err) {
       showToast(err.message || '영상을 추가하지 못했습니다.', 'error');
     } finally {
-      addVideoUrlBtn.disabled = false;
-      addVideoUrlBtn.textContent = '추가';
+      ytSearchBtn.disabled = false;
+      ytSearchBtn.textContent = '검색/추가';
     }
   }
 
@@ -591,15 +583,18 @@
     const q = ytSearchInput.value.trim();
     if (!q) return;
 
-    // 혹시 검색창에 유튜브 URL을 바로 붙여넣은 경우 처리
+    // 1) 링크(watch, live, shorts, playlist 등)로 보이면 검색하지 않고 즉시 추가
     const parsed = window.YouTubeAPI.parseYouTubeUrl(q);
     if (parsed) {
-      videoUrlInput.value = q;
-      ytSearchInput.value = '';
-      await handleAddByUrl();
+      await handleAddParsedUrl(parsed);
+      return;
+    }
+    if (looksLikeYouTubeUrl(q)) {
+      showToast('올바른 유튜브 영상 또는 재생목록 링크인지 확인해주세요.', 'error');
       return;
     }
 
+    // 2) 일반 텍스트면 유튜브 검색 실행
     ytSearchBtn.disabled = true;
     ytSearchBtn.textContent = '검색 중';
     searchResultsList.innerHTML = '';
@@ -646,7 +641,7 @@
       `;
     } finally {
       ytSearchBtn.disabled = false;
-      ytSearchBtn.textContent = '검색';
+      ytSearchBtn.textContent = '검색/추가';
     }
   }
 
@@ -669,6 +664,11 @@
       onChatMessage: (chat, state) => {
         renderChatList(state.chats || []);
         spawnDanmaku(chat);
+        if (activeSidebarTab !== 'chat') {
+          unreadChatCount++;
+          chatUnreadBadge.textContent = unreadChatCount > 99 ? '99+' : String(unreadChatCount);
+          chatUnreadBadge.classList.remove('hidden');
+        }
       },
       onKicked: (reason) => {
         exitToLobby();
@@ -1123,16 +1123,15 @@
                 opacity: 0.7;
               }
             }
-            /* 좁아질수록 슬라이더 → 스피커 숨김 */
-            @media (max-width: 335px) {
+            /* 좁아지면 슬라이더만 숨기고, [채팅][곡목록][검색] + 스피커 + 재생/일시정지는 항상 유지 */
+            @media (max-width: 315px) {
               .vol-slider { display: none; }
-            }
-            @media (max-width: 285px) {
-              .volume-wrap { display: none; }
               .bar { padding: 0 6px; gap: 4px; }
-              .pip-tab-btn { height: 25px; padding: 0 7px; font-size: 11px; }
-              .controls { gap: 2px; }
-              .controls button { width: 26px; height: 26px; font-size: 12px; }
+              .pip-tab-btn { height: 25px; padding: 0 8px; font-size: 11px; }
+            }
+            @media (max-width: 245px) {
+              .pip-tab-btn { padding: 0 6px; font-size: 10.5px; }
+              .controls button, #docPipMute { width: 25px; height: 25px; font-size: 12px; }
             }
           </style>
         `;
@@ -1183,9 +1182,7 @@
               <input id="docPipVol" class="vol-slider" type="range" min="0" max="100" value="${currentVol}" title="음량 조절" />
             </div>
             <div class="controls">
-              <button id="docPipPrev" title="이전 곡">⏮</button>
               <button id="docPipPlay" class="play" title="재생/일시정지">▶</button>
-              <button id="docPipNext" title="다음 곡">⏭</button>
             </div>
           </div>
         `;
@@ -1251,14 +1248,8 @@
           muteBtn.textContent = v === 0 ? '🔇' : '🔊';
         });
 
-        doc.getElementById('docPipPrev').addEventListener('click', () => {
-          window.SyncEngine.dispatchAction({ type: 'PREV_TRACK' });
-        });
         doc.getElementById('docPipPlay').addEventListener('click', () => {
           playPauseBtn.click();
-        });
-        doc.getElementById('docPipNext').addEventListener('click', () => {
-          window.SyncEngine.dispatchAction({ type: 'NEXT_TRACK' });
         });
         doc.getElementById('docPipProgressBg').addEventListener('click', (e) => {
           const duration = window.PlayerSync.getDuration();

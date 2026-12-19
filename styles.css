@@ -1652,3 +1652,321 @@ select:focus {
   overflow-y: auto;
   font-size: 0.85rem;
 }
+
+/* =========================================================
+   Sleek Custom Scrollbars (스크롤이 디자인을 망치지 않도록)
+   ========================================================= */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+html,
+body {
+  overflow-x: hidden;
+}
+
+/* =========================================================
+   Sidebar 50/50 Vertical Split (유튜브 검색 위 + 채팅 아래)
+   ========================================================= */
+.sidebar-split-box {
+  flex: 1.25;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.split-pane {
+  flex: 1 1 50%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.split-search-pane {
+  border-bottom: 1px solid var(--border);
+}
+
+.split-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.split-pane-sub {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.split-search-results {
+  margin-top: 0;
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px;
+  scrollbar-gutter: stable;
+}
+
+.split-empty {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  text-align: center;
+  padding: 14px 8px;
+  line-height: 1.45;
+}
+
+.split-input-row {
+  flex-shrink: 0;
+}
+
+.split-input-row input {
+  padding: 7px 9px;
+  font-size: 0.82rem;
+}
+
+.sidebar-chat-list {
+  margin-bottom: 0;
+  min-height: 0;
+  padding: 6px 8px;
+  scrollbar-gutter: stable;
+}
+
+.track-list-wrap {
+  flex: 0.85;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.track-list-wrap .track-list {
+  flex: 1;
+  min-height: 0;
+  scrollbar-gutter: stable;
+}
+
+/* =========================================================
+   Tablet Layout (max-width: 1024px)
+   ========================================================= */
+@media (max-width: 1024px) {
+  body {
+    height: auto;
+    overflow-y: auto;
+  }
+
+  .party-layout {
+    height: auto;
+    grid-template-columns: 1fr;
+    padding: 12px 14px 24px;
+    gap: 14px;
+  }
+
+  .player-wrapper {
+    max-height: none;
+    aspect-ratio: 16 / 9;
+  }
+
+  .bottom-panels {
+    flex: none;
+    grid-template-columns: 1fr 1.2fr;
+  }
+
+  .panel {
+    max-height: 180px;
+  }
+
+  .playlist-section {
+    height: auto;
+    position: static;
+  }
+
+  .sidebar-split-box {
+    flex: none;
+    height: 440px;
+  }
+
+  .track-list-wrap {
+    flex: none;
+    height: 300px;
+  }
+}
+
+/* =========================================================
+   Mobile Layout (max-width: 640px)
+   ========================================================= */
+@media (max-width: 640px) {
+  .topbar {
+    height: auto;
+    min-height: 50px;
+    padding: 8px 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .logo {
+    font-size: 1rem;
+  }
+
+  .logo-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .room-badge {
+    font-size: 0.78rem;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+
+  .lobby-container {
+    padding: 14px 10px;
+  }
+
+  .lobby-card {
+    padding: 20px 16px;
+    border-radius: 12px;
+  }
+
+  .lobby-card h1 {
+    font-size: 1.35rem;
+  }
+
+  .nickname-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .color-picker-wrap {
+    justify-content: space-between;
+  }
+
+  .party-layout {
+    padding: 8px 8px 24px;
+    gap: 10px;
+  }
+
+  .seek-bar-container {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .now-playing-bar {
+    padding: 10px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .now-playing-info h2 {
+    font-size: 0.96rem;
+    white-space: normal;
+  }
+
+  .player-controls {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .player-controls .btn {
+    padding: 8px 6px;
+    font-size: 0.78rem;
+    min-height: 36px;
+  }
+
+  .bottom-panels {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .panel {
+    max-height: 160px;
+  }
+
+  .playlist-header {
+    padding: 10px;
+  }
+
+  .playlist-sub-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 6px;
+  }
+
+  .sidebar-split-box {
+    height: 460px;
+  }
+
+  .split-pane {
+    padding: 8px;
+  }
+
+  /* 모바일 iOS 입력창 확대 방지 */
+  input[type="text"],
+  select {
+    font-size: 16px;
+  }
+
+  .split-input-row input {
+    font-size: 15px;
+    padding: 8px 10px;
+  }
+
+  .track-list-wrap {
+    height: 280px;
+  }
+
+  .track-item {
+    padding: 7px;
+    gap: 8px;
+  }
+
+  .track-thumb {
+    width: 58px;
+    height: 36px;
+  }
+
+  .danmaku-item {
+    font-size: 0.92rem;
+  }
+}

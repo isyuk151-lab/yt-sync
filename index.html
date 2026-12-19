@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
   <!-- PeerJS (WebRTC P2P 실시간 동기화) -->
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
@@ -168,34 +168,32 @@
         </div>
       </div>
 
-      <!-- 통합 유튜브 검색(링크 자동 인식) / 채팅 영역 -->
-      <div class="add-track-box">
-        <div class="add-tabs">
-          <button class="add-tab active" data-tab="search">유튜브 검색</button>
-          <button class="add-tab" data-tab="chat">
-            채팅 <span id="chatUnreadBadge" class="tab-badge hidden">0</span>
-          </button>
-        </div>
-
-        <!-- 탭 1: 통합 유튜브 검색 (URL은 바로 추가, 검색어는 검색) -->
-        <div id="tabSearch" class="add-tab-content">
-          <div class="input-row">
-            <input id="ytSearchInput" type="text" placeholder="검색어 또는 유튜브 영상·라이브·플리 링크..." />
-            <button id="ytSearchBtn" class="btn btn-primary btn-sm">검색/추가</button>
-            <button id="closeSearchBtn" class="btn btn-ghost btn-sm hidden" title="검색 결과 닫기">✕</button>
+      <!-- 상하 50/50 분할: 유튜브 검색(위) + 채팅(아래) -->
+      <div class="sidebar-split-box">
+        <!-- 위쪽 50%: 통합 유튜브 검색 (URL은 바로 추가, 검색어는 검색) -->
+        <div class="split-pane split-search-pane">
+          <div class="split-pane-header">
+            <span>유튜브 검색</span>
+            <span class="split-pane-sub">링크는 바로 추가</span>
           </div>
-          <p class="tab-hint">링크(watch, live, playlist 등)는 검색 없이 바로 추가됩니다.</p>
-          <ul id="searchResultsList" class="search-results hidden"></ul>
+          <ul id="searchResultsList" class="search-results split-search-results">
+            <li class="split-empty">검색어 또는 유튜브 영상·라이브·플리 링크를 입력하세요.</li>
+          </ul>
+          <div class="input-row split-input-row">
+            <input id="ytSearchInput" type="text" placeholder="검색어 또는 유튜브 링크..." />
+            <button id="ytSearchBtn" class="btn btn-primary btn-sm">검색/추가</button>
+            <button id="closeSearchBtn" class="btn btn-ghost btn-sm hidden" title="검색 결과 비우기">✕</button>
+          </div>
         </div>
 
-        <!-- 탭 2: 채팅 & 날아가는 코멘트 -->
-        <div id="tabChat" class="add-tab-content hidden">
-          <div class="sidebar-chat-header">
-            <span>실시간 채팅 (영상 위로 날아갑니다)</span>
+        <!-- 아래쪽 50%: 실시간 채팅 & 날아가는 코멘트 -->
+        <div class="split-pane split-chat-pane">
+          <div class="split-pane-header">
+            <span>실시간 채팅</span>
             <button id="danmakuToggleBtn" class="btn-icon-sm" title="영상 위 코멘트 표시 켜기/끄기">💬 탄막 ON</button>
           </div>
           <ul id="chatList" class="chat-list sidebar-chat-list"></ul>
-          <div class="chat-input-row">
+          <div class="chat-input-row split-input-row">
             <input id="chatInput" type="text" placeholder="메시지 입력 후 Enter..." maxlength="120" />
             <button id="chatSendBtn" class="btn btn-primary btn-sm">전송</button>
           </div>
@@ -203,11 +201,13 @@
       </div>
 
       <!-- 플레이리스트 곡 목록 -->
-      <div class="track-list-header">
-        <span id="trackCountLabel">0곡</span>
-        <span class="hint">클릭하면 모든 친구에게 즉시 재생됩니다</span>
+      <div class="track-list-wrap">
+        <div class="track-list-header">
+          <span id="trackCountLabel">0곡</span>
+          <span class="hint">클릭하면 모든 친구에게 즉시 재생됩니다</span>
+        </div>
+        <ul id="trackList" class="track-list"></ul>
       </div>
-      <ul id="trackList" class="track-list"></ul>
     </aside>
   </main>
 
@@ -289,10 +289,10 @@
   </div>
 
   <!-- 앱 스크립트 -->
-  <script src="config.js?v=21"></script>
-  <script src="js/youtube-api.js?v=21"></script>
-  <script src="js/sync-engine.js?v=21"></script>
-  <script src="js/player-sync.js?v=21"></script>
-  <script src="js/app.js?v=21"></script>
+  <script src="config.js?v=22"></script>
+  <script src="js/youtube-api.js?v=22"></script>
+  <script src="js/sync-engine.js?v=22"></script>
+  <script src="js/player-sync.js?v=22"></script>
+  <script src="js/app.js?v=22"></script>
 </body>
 </html>

@@ -85,10 +85,7 @@
   const ytSearchBtn = $('ytSearchBtn');
   const closeSearchBtn = $('closeSearchBtn');
   const searchResultsList = $('searchResultsList');
-  const chatUnreadBadge = $('chatUnreadBadge');
   const playlistSection = document.querySelector('.playlist-section');
-  let activeSidebarTab = 'search';
-  let unreadChatCount = 0;
 
   const trackCountLabel = $('trackCountLabel');
   const trackList = $('trackList');
@@ -449,31 +446,9 @@
       await renderSavedPlaylistsModal();
     });
 
-    // 통합 탭 전환 (유튜브 검색 / 채팅)
-    document.querySelectorAll('.add-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.add-tab').forEach((t) => t.classList.remove('active'));
-        tab.classList.add('active');
-        const target = tab.dataset.tab;
-        activeSidebarTab = target;
-        $('tabSearch').classList.toggle('hidden', target !== 'search');
-        $('tabChat').classList.toggle('hidden', target !== 'chat');
-        playlistSection?.classList.toggle('chatting', target === 'chat');
-        if (target === 'chat') {
-          unreadChatCount = 0;
-          chatUnreadBadge.classList.add('hidden');
-          chatList.scrollTop = chatList.scrollHeight;
-          playlistSection?.classList.remove('searching');
-        } else if (!searchResultsList.classList.contains('hidden')) {
-          playlistSection?.classList.add('searching');
-        }
-      });
-    });
-
     closeSearchBtn.addEventListener('click', () => {
-      searchResultsList.classList.add('hidden');
+      searchResultsList.innerHTML = '<li class="split-empty">검색어 또는 유튜브 영상·라이브·플리 링크를 입력하세요.</li>';
       closeSearchBtn.classList.add('hidden');
-      playlistSection?.classList.remove('searching');
     });
 
     // 통합 유튜브 검색 (링크 자동 인식 + 일반 검색)
@@ -589,10 +564,8 @@
     // 2) 일반 텍스트면 유튜브 검색 실행
     ytSearchBtn.disabled = true;
     ytSearchBtn.textContent = '검색 중';
-    searchResultsList.innerHTML = '';
-    searchResultsList.classList.remove('hidden');
+    searchResultsList.innerHTML = '<li class="split-empty">검색 중...</li>';
     closeSearchBtn.classList.remove('hidden');
-    playlistSection?.classList.add('searching');
 
     try {
       const results = await window.YouTubeAPI.searchVideos(q);
@@ -656,11 +629,6 @@
       onChatMessage: (chat, state) => {
         renderChatList(state.chats || []);
         spawnDanmaku(chat);
-        if (activeSidebarTab !== 'chat') {
-          unreadChatCount++;
-          chatUnreadBadge.textContent = unreadChatCount > 99 ? '99+' : String(unreadChatCount);
-          chatUnreadBadge.classList.remove('hidden');
-        }
       },
       onKicked: (reason) => {
         exitToLobby();
@@ -776,7 +744,17 @@
           <meta charset="UTF-8" />
           <title>YT Sync Mini Bar</title>
           <style>
-            * { box-sizing: border-box; margin: 0; padding: 0; }
+            * {
+              box-sizing: border-box;
+              margin: 0;
+              padding: 0;
+              scrollbar-width: thin;
+              scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+            }
+            ::-webkit-scrollbar { width: 5px; height: 5px; }
+            ::-webkit-scrollbar-track { background: transparent; }
+            ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+            ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.5); }
             body {
               font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
               background: #14171f;
@@ -1117,10 +1095,10 @@
                 opacity: 0.7;
               }
             }
-            /* 좁은 창에서도 [채팅][곡목록][검색] + 음량 슬라이더 + 재생/일시정지 균형 유지 */
+            /* 좁은 창에서도 [채팅][검색] + 음량 슬라이더 + 재생/일시정지 균형 유지 */
             @media (max-width: 280px) {
               .bar { padding: 0 6px; gap: 4px; }
-              .pip-tab-btn { height: 25px; padding: 0 7px; font-size: 11px; }
+              .pip-tab-btn { height: 25px; padding: 0 8px; font-size: 11px; }
               .volume-wrap { min-width: 36px; margin: 0 2px; }
               .controls button { width: 26px; height: 26px; font-size: 12px; }
             }
@@ -1137,12 +1115,14 @@
             <div class="pip-panel-left">
               <div class="pip-panel pip-panel-search">
                 <div class="pip-search-box">
+                  <ul id="docPipSearchResults" class="pip-search-results">
+                    <li style="text-align:center;color:#94a3b8;background:transparent;">검색어 또는 유튜브 링크를 입력하세요.</li>
+                  </ul>
                   <div class="pip-search-row">
                     <input id="docPipSearchInput" type="text" placeholder="유튜브 검색 또는 링크 붙여넣기..." />
                     <button id="docPipSearchBtn">검색</button>
                     <button id="docPipSearchClose" style="display:none;background:#2b3040;color:#cbd5e1;" title="검색 닫기">✕</button>
                   </div>
-                  <ul id="docPipSearchResults" class="pip-search-results hidden"></ul>
                 </div>
               </div>
               <div class="pip-panel pip-panel-playlist">
@@ -1164,9 +1144,8 @@
           </div>
           <div class="bar">
             <div class="pip-tabs">
-              <button class="pip-tab-btn" data-panel="chat" title="채팅 열기">채팅</button>
-              <button class="pip-tab-btn active" data-panel="playlist" title="곡목록 열기">곡목록</button>
-              <button class="pip-tab-btn" data-panel="search" title="유튜브 검색 열기">검색</button>
+              <button class="pip-tab-btn" data-panel="chat" title="채팅 열기 / 다시 누르면 곡목록">채팅</button>
+              <button class="pip-tab-btn" data-panel="search" title="검색 열기 / 다시 누르면 곡목록">검색</button>
             </div>
             <div class="volume-wrap">
               <input id="docPipVol" class="vol-slider" type="range" min="0" max="100" value="${currentVol}" title="음량 조절" />
@@ -1177,15 +1156,18 @@
           </div>
         `;
 
+        // 토글 버튼식: 아무것도 안 누르면 곡목록, 다시 누르면 곡목록으로 복귀
         doc.querySelectorAll('.pip-tab-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             const target = btn.dataset.panel;
-            doc.body.dataset.panel = target;
+            const current = doc.body.dataset.panel || 'playlist';
+            const nextPanel = current === target ? 'playlist' : target;
+            doc.body.dataset.panel = nextPanel;
             doc.querySelectorAll('.pip-tab-btn').forEach((b) =>
-              b.classList.toggle('active', b === btn)
+              b.classList.toggle('active', b.dataset.panel === nextPanel)
             );
-            // 미니바 상태에서 탭 버튼 클릭 시 자동으로 적당한 크기로 펼치기
-            if (pipWindow && pipWindow.innerHeight < 120) {
+            // 미니바 상태에서 열 때 적당한 크기로 자동 펼치기
+            if (nextPanel !== 'playlist' && pipWindow && pipWindow.innerHeight < 120) {
               try {
                 pipWindow.resizeTo(Math.max(pipWindow.outerWidth || 340, 340), 300);
               } catch {}
@@ -1219,7 +1201,7 @@
           }
         });
         docSearchClose.addEventListener('click', () => {
-          docSearchResults.classList.add('hidden');
+          docSearchResults.innerHTML = '<li style="text-align:center;color:#94a3b8;background:transparent;">검색어 또는 유튜브 링크를 입력하세요.</li>';
           docSearchClose.style.display = 'none';
           doc.body.classList.remove('searching');
         });

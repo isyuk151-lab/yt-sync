@@ -447,8 +447,10 @@
     });
 
     closeSearchBtn.addEventListener('click', () => {
-      searchResultsList.innerHTML = '<li class="split-empty">검색어 또는 유튜브 영상·라이브·플리 링크를 입력하세요.</li>';
+      searchResultsList.innerHTML = '';
+      searchResultsList.classList.add('hidden');
       closeSearchBtn.classList.add('hidden');
+      playlistSection?.classList.remove('searching');
     });
 
     // 통합 유튜브 검색 (링크 자동 인식 + 일반 검색)
@@ -565,7 +567,9 @@
     ytSearchBtn.disabled = true;
     ytSearchBtn.textContent = '검색 중';
     searchResultsList.innerHTML = '<li class="split-empty">검색 중...</li>';
+    searchResultsList.classList.remove('hidden');
     closeSearchBtn.classList.remove('hidden');
+    playlistSection?.classList.add('searching');
 
     try {
       const results = await window.YouTubeAPI.searchVideos(q);
@@ -793,7 +797,8 @@
               text-overflow: ellipsis;
             }
             .pip-panels {
-              display: none;
+              display: flex;
+              flex-direction: column;
               flex: 1;
               min-height: 0;
               overflow: hidden;
@@ -804,13 +809,33 @@
             .pip-panel {
               display: none;
               flex-direction: column;
-              flex: 1;
+              flex: 1 1 0;
               min-height: 0;
               overflow: hidden;
             }
-            body[data-panel="chat"] .pip-panel-chat,
-            body[data-panel="playlist"] .pip-panel-playlist,
-            body[data-panel="search"] .pip-panel-search {
+            body[data-show-playlist="1"] .pip-panel-playlist {
+              display: flex;
+            }
+            body[data-show-chat="1"] .pip-panel-chat {
+              display: flex;
+            }
+            body[data-show-search="1"] .pip-panel-search {
+              display: flex;
+            }
+            /* 곡목록 + 채팅 둘 다 켜면 위(곡목록) / 아래(채팅) 반반 배치 + 구분선 */
+            body[data-show-playlist="1"][data-show-chat="1"] .pip-panel-playlist {
+              border-bottom: 1px solid #2a2f3d;
+            }
+            body[data-show-search="1"][data-show-playlist="1"] .pip-panel-search,
+            body[data-show-search="1"][data-show-chat="1"] .pip-panel-search {
+              border-bottom: 1px solid #2a2f3d;
+            }
+            /* 아무것도 안 켜져 있으면 상단 패널과 현재 곡 라인 숨김 */
+            body[data-has-panel="0"] .pip-panels,
+            body[data-has-panel="0"] .pip-now-playing {
+              display: none;
+            }
+            body[data-has-panel="1"] .pip-now-playing {
               display: flex;
             }
             .pip-search-box {
@@ -1028,8 +1053,8 @@
               display: flex;
               align-items: center;
               flex: 1;
-              min-width: 44px;
-              max-width: 110px;
+              min-width: 34px;
+              max-width: 68px;
               margin: 0 4px;
             }
             .vol-slider {
@@ -1061,73 +1086,41 @@
             button.play { background: #1db954; color: #000; font-weight: 700; }
             button.play:hover { background: #1ed760; }
 
-            /* 중간 크기(높이 120px 이상): 현재 곡 라인 + 선택된 탭 패널 표시 */
-            @media (min-height: 120px) {
-              .pip-now-playing { display: flex; }
-              .pip-panels { display: flex; flex-direction: column; }
-            }
-            /* 큰 가로형(높이 340px 이상 & 너비 500px 이상): 왼쪽(검색+곡목록) / 오른쪽(채팅) 2단 분할 */
-            @media (min-height: 340px) and (min-width: 500px) {
-              .pip-panels {
-                display: grid;
-                grid-template-columns: 1fr 1fr;
-              }
-              .pip-panel-left {
-                display: flex;
-                flex-direction: column;
-                min-height: 0;
-                border-right: 1px solid #2a2f3d;
-              }
-              .pip-panel-search,
-              .pip-panel-playlist,
-              .pip-panel-chat {
-                display: flex !important;
-              }
-              .pip-panel-search {
-                flex: 0 0 auto;
-                max-height: 44%;
-                border-bottom: 1px solid #2a2f3d;
-              }
-              .pip-panel-playlist {
-                flex: 1 1 auto;
-              }
-              .pip-tab-btn {
-                opacity: 0.7;
-              }
-            }
-            /* 좁은 창에서도 [채팅][검색] + 음량 슬라이더 + 재생/일시정지 균형 유지 */
-            @media (max-width: 280px) {
+            /* 좁은 창에서도 [채팅][곡목록][검색] + 슬라이더 + 재생/일시정지 균형 유지 */
+            @media (max-width: 300px) {
               .bar { padding: 0 6px; gap: 4px; }
-              .pip-tab-btn { height: 25px; padding: 0 8px; font-size: 11px; }
-              .volume-wrap { min-width: 36px; margin: 0 2px; }
-              .controls button { width: 26px; height: 26px; font-size: 12px; }
+              .pip-tab-btn { height: 24px; padding: 0 6px; font-size: 10.5px; }
+              .volume-wrap { min-width: 28px; max-width: 48px; margin: 0 2px; }
+              .controls button { width: 25px; height: 25px; font-size: 12px; }
             }
           </style>
         `;
 
-        doc.body.dataset.panel = 'playlist';
+        doc.body.dataset.showPlaylist = '1';
+        doc.body.dataset.showChat = '0';
+        doc.body.dataset.showSearch = '0';
+        doc.body.dataset.hasPanel = '1';
+
         doc.body.innerHTML = `
           <div class="pip-now-playing">
             <span class="dot"></span>
             <span class="np-text" id="docPipTitle">재생 중인 곡 없음</span>
           </div>
           <div class="pip-panels">
-            <div class="pip-panel-left">
-              <div class="pip-panel pip-panel-search">
-                <div class="pip-search-box">
-                  <ul id="docPipSearchResults" class="pip-search-results">
-                    <li style="text-align:center;color:#94a3b8;background:transparent;">검색어 또는 유튜브 링크를 입력하세요.</li>
-                  </ul>
-                  <div class="pip-search-row">
-                    <input id="docPipSearchInput" type="text" placeholder="유튜브 검색 또는 링크 붙여넣기..." />
-                    <button id="docPipSearchBtn">검색</button>
-                    <button id="docPipSearchClose" style="display:none;background:#2b3040;color:#cbd5e1;" title="검색 닫기">✕</button>
-                  </div>
+            <div class="pip-panel pip-panel-search">
+              <div class="pip-search-box">
+                <ul id="docPipSearchResults" class="pip-search-results">
+                  <li style="text-align:center;color:#94a3b8;background:transparent;">검색어 또는 유튜브 링크를 입력하세요.</li>
+                </ul>
+                <div class="pip-search-row">
+                  <input id="docPipSearchInput" type="text" placeholder="유튜브 검색 또는 링크 붙여넣기..." />
+                  <button id="docPipSearchBtn">검색</button>
+                  <button id="docPipSearchClose" style="display:none;background:#2b3040;color:#cbd5e1;" title="검색 닫기">✕</button>
                 </div>
               </div>
-              <div class="pip-panel pip-panel-playlist">
-                <ul class="playlist-drawer" id="docPipPlaylist"></ul>
-              </div>
+            </div>
+            <div class="pip-panel pip-panel-playlist">
+              <ul class="playlist-drawer" id="docPipPlaylist"></ul>
             </div>
             <div class="pip-panel pip-panel-chat">
               <div class="pip-chat-box">
@@ -1144,8 +1137,9 @@
           </div>
           <div class="bar">
             <div class="pip-tabs">
-              <button class="pip-tab-btn" data-panel="chat" title="채팅 열기 / 다시 누르면 곡목록">채팅</button>
-              <button class="pip-tab-btn" data-panel="search" title="검색 열기 / 다시 누르면 곡목록">검색</button>
+              <button class="pip-tab-btn" data-toggle="showChat" title="채팅 켜기/끄기">채팅</button>
+              <button class="pip-tab-btn active" data-toggle="showPlaylist" title="곡목록 켜기/끄기">곡목록</button>
+              <button class="pip-tab-btn" data-toggle="showSearch" title="검색 켜기/끄기">검색</button>
             </div>
             <div class="volume-wrap">
               <input id="docPipVol" class="vol-slider" type="range" min="0" max="100" value="${currentVol}" title="음량 조절" />
@@ -1156,22 +1150,32 @@
           </div>
         `;
 
-        // 토글 버튼식: 아무것도 안 누르면 곡목록, 다시 누르면 곡목록으로 복귀
+        // 3개 독립 토글: 채팅+곡목록 둘 다 ON이면 위(곡목록)/아래(채팅) 반반, 둘 다 OFF면 없음
+        const syncPipPanelFlags = () => {
+          const anyOn =
+            doc.body.dataset.showPlaylist === '1' ||
+            doc.body.dataset.showChat === '1' ||
+            doc.body.dataset.showSearch === '1';
+          doc.body.dataset.hasPanel = anyOn ? '1' : '0';
+          doc.querySelectorAll('.pip-tab-btn').forEach((b) => {
+            b.classList.toggle('active', doc.body.dataset[b.dataset.toggle] === '1');
+          });
+          if (anyOn && pipWindow && pipWindow.innerHeight < 120) {
+            try {
+              const targetH =
+                doc.body.dataset.showPlaylist === '1' && doc.body.dataset.showChat === '1'
+                  ? 380
+                  : 280;
+              pipWindow.resizeTo(Math.max(pipWindow.outerWidth || 340, 340), targetH);
+            } catch {}
+          }
+        };
+
         doc.querySelectorAll('.pip-tab-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
-            const target = btn.dataset.panel;
-            const current = doc.body.dataset.panel || 'playlist';
-            const nextPanel = current === target ? 'playlist' : target;
-            doc.body.dataset.panel = nextPanel;
-            doc.querySelectorAll('.pip-tab-btn').forEach((b) =>
-              b.classList.toggle('active', b.dataset.panel === nextPanel)
-            );
-            // 미니바 상태에서 열 때 적당한 크기로 자동 펼치기
-            if (nextPanel !== 'playlist' && pipWindow && pipWindow.innerHeight < 120) {
-              try {
-                pipWindow.resizeTo(Math.max(pipWindow.outerWidth || 340, 340), 300);
-              } catch {}
-            }
+            const key = btn.dataset.toggle;
+            doc.body.dataset[key] = doc.body.dataset[key] === '1' ? '0' : '1';
+            syncPipPanelFlags();
           });
         });
 

@@ -1970,3 +1970,88 @@ body {
     font-size: 0.92rem;
   }
 }
+
+/* =========================================================
+   Sidebar Stack: 유튜브 검색(위) → 곡목록(중간) → 채팅(아래, 큼)
+   ========================================================= */
+.sidebar-stack {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-stack .split-search-pane {
+  flex: 0 0 auto;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.playlist-section.searching .sidebar-stack .split-search-pane {
+  flex: 1.35 1 0;
+  min-height: 150px;
+}
+
+.sidebar-stack .split-search-results {
+  margin-top: 2px;
+  flex: 1;
+  min-height: 0;
+}
+
+.sidebar-stack .track-list-wrap {
+  flex: 0.9 1 0;
+  min-height: 110px;
+  border-bottom: 1px solid var(--border);
+}
+
+.playlist-section.searching .sidebar-stack .track-list-wrap {
+  flex: 0.55 1 0;
+  min-height: 85px;
+}
+
+.sidebar-stack .split-chat-pane {
+  flex: 1.4 1 0;
+  min-height: 170px;
+  background: var(--surface-2);
+  padding: 8px 10px;
+  gap: 6px;
+}
+
+.playlist-section.searching .sidebar-stack .split-chat-pane {
+  flex: 0.75 1 0;
+  min-height: 120px;
+}
+
+@media (max-width: 1024px) {
+  .sidebar-stack {
+    overflow: visible;
+  }
+
+  .sidebar-stack .track-list-wrap {
+    flex: none;
+    height: 240px;
+  }
+
+  .sidebar-stack .split-chat-pane {
+    flex: none;
+    height: 300px;
+  }
+
+  .playlist-section.searching .sidebar-stack .split-search-pane {
+    flex: none;
+    height: 280px;
+  }
+}
+
+@media (max-width: 640px) {
+  .sidebar-stack .track-list-wrap {
+    height: 220px;
+  }
+
+  .sidebar-stack .split-chat-pane {
+    height: 290px;
+  }
+}
